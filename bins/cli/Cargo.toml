@@ -37,6 +37,9 @@ tokio              = { workspace = true }
 tracing            = { workspace = true }
 tracing-subscriber = { workspace = true }
 
+[build-dependencies]
+pdfium = { path = "../../pdfium" }
+
 [dev-dependencies]
 # `tests/cli.rs` 通过 `CARGO_BIN_EXE_corex` 驱动真实二进制。
 tempfile = { workspace = true }

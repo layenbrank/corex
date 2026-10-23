@@ -5,8 +5,21 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub fn copy(manifest_dir: &Path) {
-    let workspace = manifest_dir.parent().expect("workspace root");
+/// `workspace` 为仓库根（含 `assets/pdfium/` 与 `scripts/download-pdfium.ps1`）。
+pub fn copy(workspace: &Path) {
+    #[cfg(not(windows))]
+    {
+        let _ = workspace;
+        return;
+    }
+    #[cfg(windows)]
+    {
+        copy_windows(workspace);
+    }
+}
+
+#[cfg(windows)]
+fn copy_windows(workspace: &Path) {
     let target = env::var("TARGET").expect("TARGET");
     let profile = env::var("PROFILE").expect("PROFILE");
 
@@ -52,6 +65,7 @@ pub fn copy(manifest_dir: &Path) {
     fs::copy(&src, &dst).expect("copy pdfium.dll to output dir");
 }
 
+#[cfg(windows)]
 fn ensure(workspace: &Path, src: &Path, script: &Path) {
     if !script.exists() {
         panic!(

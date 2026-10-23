@@ -28,6 +28,9 @@ rand               = { workspace = true }
 serde              = { workspace = true }
 serde_json         = { workspace = true }
 
+[build-dependencies]
+pdfium = { path = "../../pdfium" }
+
 [dev-dependencies]
 # `tests/streaming.rs` 拉起真实二进制，靠 `CARGO_BIN_EXE_corex-daemon` 驱动。
 tempfile = { workspace = true }

@@ -77,6 +77,20 @@ pub fn opt_strs(map: &BTreeMap<String, Value>, key: &str) -> Vec<String> {
     }
 }
 
+pub fn opt_u32s(map: &BTreeMap<String, Value>, key: &str) -> Vec<u32> {
+    match map.get(key) {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(|v| v.as_i64().map(|i| i as u32))
+            .collect(),
+        Some(Value::Str(s)) => s
+            .split(',')
+            .filter_map(|p| p.trim().parse::<u32>().ok())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub fn ensure_parent(path: &std::path::Path) -> Result<(), ActionError> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()

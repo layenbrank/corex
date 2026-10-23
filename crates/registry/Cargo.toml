@@ -92,7 +92,14 @@ act-bootstrap = []
 act-codec = ["dep:base64", "dep:md-5", "dep:percent-encoding"]
 act-scan = ["dep:sysinfo"]
 act-capture = ["dep:image", "dep:base64", "dep:screenshots", "winrt-ocr"]
-act-morph = ["dep:lopdf", "dep:base64"]
+act-morph = [
+  "dep:lopdf",
+  "dep:base64",
+  "dep:image",
+  "dep:pdfium-render",
+  "dep:docx-rs",
+  "dep:rust_xlsxwriter",
+]
 act-text = ["dep:regex"]
 # 表达式引擎与 `template.render` 共用：指令里只该有一套表达式语法。
 act-math = ["dep:minijinja", "dep:rand"]
@@ -157,6 +164,9 @@ diffy         = { workspace = true, optional = true }
 uuid          = { workspace = true, optional = true }
 chrono        = { workspace = true, optional = true }
 lopdf         = { workspace = true, optional = true }
+pdfium-render = { workspace = true, optional = true }
+docx-rs       = { workspace = true, optional = true }
+rust_xlsxwriter = { workspace = true, optional = true }
 screenshots   = { version = "0.8", optional = true }
 
 [target.'cfg(windows)'.dependencies]

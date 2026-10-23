@@ -1,13 +1,8 @@
 [workspace]
-# `pdfium/` 故意**不**作为成员。没有任何东西能加载那个 DLL：没有 crate 依赖
-# `pdfium-render`，整个依赖图里找不到 `libloading`，工作区也没有
-# `#[link]` / `extern "C"`。两个提到它的动作（`morph.meta`、`morph.render`）
-# 是无条件打枢——返回固定文案，从不探测文件是否存在——而基于 `lopdf` 的
-# 那几个在没有它时也能跑（已在 DLL 不可达的情况下跑过 `morph.export` 验证）。
-# 但把它列为成员会让**新克隆或 CI** 的构建去下载一个 7.2 MB 的本地库
-# （它被 gitignore，永远不会进代码树），下载失败就直接构建失败。
-# 等那两个动作真正落地时，再把 `"pdfium"` 和 `pdfium-render` 依赖一起加回来。
-members  = ["crates/*", "bins/*"]
+# `pdfium/` 是构建助手：把 bundled `pdfium.dll` 拷到产物旁。
+# `act-morph` 经 `pdfium-render` 加载该 DLL（`morph.meta` / `render` / `thumbnails` 等）。
+# 新克隆或 CI 首次构建会跑 `scripts/download-pdfium.ps1`（DLL 被 gitignore）。
+members  = ["crates/*", "bins/*", "pdfium"]
 resolver = "2"
 
 [workspace.package]
@@ -144,6 +139,14 @@ sevenz-rust2 = { version = "0.22.2", default-features = false, features = [
 ] }
 rand = "0.10.2"
 lopdf = "0.45.0"
+# 须与 assets/pdfium/VERSION 一致（当前 7881）；勿单独升 latest 而忘记 VERSION/DLL
+pdfium-render = { version = "0.9.3", default-features = false, features = [
+  "image_latest",
+  "pdfium_7881",
+  "thread_safe",
+] }
+docx-rs = "0.4.22"
+rust_xlsxwriter = "0.96.0"
 
 # Windows API —— 按消费方 crate / act-* 闸门开启 feature（default-features = false）。
 windows = { version = "0.62.2", default-features = false }
