@@ -3,7 +3,7 @@
 # 运行（需提供至少一个 PDF）:
 #   corex run morph-demo -i pdf_path=C:/path/to/sample.pdf
 #
-# morph.meta / morph.render 需要 pdfium，见 examples/actions/morph.meta.yaml
+# morph.meta / morph.render 等需 pdfium.dll，见 examples/actions/morph.meta.yaml
 name: morph-demo
 description: morph.export、merge、split（需提供 pdf_path 输入）
 version: "1.0"

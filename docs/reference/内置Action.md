@@ -116,11 +116,20 @@
 | `app.launch`                          | `act-sys`         | `path` \| `aumid`；`args?`、`cwd?`、`wait?`、`if_running?`                                                                                                                                     | 启动程序 / 商店应用（aumid 经 `explorer.exe` 转交）；默认派发即返回                             |
 | `sys.lock`                            | `act-sys`         | —                                                                                                                                                                                              | 锁定工作站（Windows）                                                                           |
 | `sys.sleep`                           | `act-sys`         | `ms`                                                                                                                                                                                           | 异步等待毫秒（不占 `ui_settle_limit`）                                                          |
-| `morph.meta`                          | `act-morph`       | `path`                                                                                                                                                                                         | **未实现** —— 调用即返回错误                                                                    |
-| `morph.render`                        | `act-morph`       | `path`；`offset?`、`scale?`                                                                                                                                                                    | **未实现** —— 调用即返回错误                                                                    |
-| `morph.export`                        | `act-morph`       | `src`、`dest`                                                                                                                                                                                  | PDF 导出（按字节上报进度）                                                                      |
+| `morph.meta`                          | `act-morph`       | `path`                                                                                                                                                                                         | PDF 元数据（需 pdfium.dll）                                                                     |
+| `morph.render`                        | `act-morph`       | `path`；`offset?`、`scale?`                                                                                                                                                                    | 单页渲染 PNG base64（需 pdfium）                                                                |
+| `morph.thumbnails`                    | `act-morph`       | `path`；`scale?`                                                                                                                                                                               | 全部页缩略图（需 pdfium）                                                                       |
+| `morph.match`                         | `act-morph`       | `path`、`query`                                                                                                                                                                                | 全文搜索（需 pdfium 文本抽取）                                                                  |
+| `morph.export`                        | `act-morph`       | `src`、`dest`                                                                                                                                                                                  | PDF 导出（按字节上报进度；语义为拷贝）                                                          |
 | `morph.merge`                         | `act-morph`       | `paths`、`dest`                                                                                                                                                                                | 合并 PDF（按输入文件数上报进度）                                                                |
+| `morph.stack`                         | `act-morph`       | `path`、`dest`；`scale?`                                                                                                                                                                       | 相邻页垂直堆叠（需 pdfium）                                                                     |
 | `morph.split`                         | `act-morph`       | `path`、`dir`；`limit?`、`ranges?`                                                                                                                                                             | 拆分 PDF（按输出分段数上报进度）                                                                |
+| `morph.images`                        | `act-morph`       | `path`、`dir`；`scale?`、`format?`                                                                                                                                                             | 每页导出 PNG/JPEG（需 pdfium）                                                                  |
+| `morph.document`                      | `act-morph`       | `path`、`format`、`dir`                                                                                                                                                                        | 抽取文本为 docx/xlsx（需 pdfium）                                                               |
+| `morph.reorder`                       | `act-morph`       | `path`、`order`、`dest`                                                                                                                                                                        | 按 0-based 页序重排（lopdf）                                                                    |
+| `morph.rotate`                        | `act-morph`       | `path`、`offsets`、`degrees`、`dest`                                                                                                                                                           | 旋转指定页（lopdf）                                                                             |
+| `morph.remove`                        | `act-morph`       | `path`、`offsets`、`dest`                                                                                                                                                                      | 删除指定页（lopdf）                                                                             |
+| `morph.extract`                       | `act-morph`       | `path`、`offsets`、`dest`                                                                                                                                                                      | 抽取指定页为新 PDF（lopdf）                                                                     |
 
 > **可运行示例：** 多步流程见 [`examples/directives/`](../../examples/directives/README.md)；单 Action 存根见 [`examples/actions/`](../../examples/actions/README.md)。
 
@@ -757,9 +766,9 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
     dest: '{{env.TEMP}}/copy.pdf'
 ```
 
-#### `morph.meta` / `morph.render`（未实现）
+#### `morph.meta` / `morph.render` / 其它渲染类
 
-这两个动作注册了参数与元数据，但**没有实现**：调用会直接返回「当前构建未启用」的错误。仓库里 `pdfium/` 只是构建助手，**没有任何代码加载 pdfium**；要实现它们需引入 `pdfium-render` 并把 `pdfium` 加回 workspace 成员（`Cargo.toml` 有注释）。下面保留其预期的调用形式。
+依赖捆绑的 `pdfium.dll`（版本见 `assets/pdfium/VERSION`，构建助手 crate `pdfium/` 会拷到产物旁）。查找顺序：可执行文件目录 → `COREX_PDFIUM_DIR`。缺库时返回明确错误。
 
 - 示例：[`examples/actions/morph.meta.yaml`](../../examples/actions/morph.meta.yaml)
 
@@ -769,7 +778,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
   params: { path: '{{input.pdf_path}}' }
 ```
 
-当前构建未捆绑 pdfium 时，这些 Action 会返回错误。
+页整理类（`reorder` / `rotate` / `remove` / `extract` / `merge` / `split` / `export`）仅需 lopdf，不依赖 pdfium。
 
 ## 进程启动（`shell.run` / `exec.run`）
 
@@ -819,7 +828,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
 
 1. **`cron.schedule`** — 需要活动的 `corex cron run` 监督进程；在共享的 `CronEngine` 上注册任务。
 2. **`compression.*` + `7z`** — 格式可识别，但当前构建**未启用**；请使用 `zip` 或 `tar.gz`。
-3. **平台相关 Action** — `capture.*`（截图/显示器）、`bootstrap.*`（env/force）以及部分 `morph.*` 路径，在原生后端 / pdfium 不可用时可能报错。
+3. **平台相关 Action** — `capture.*`（截图/显示器）、`bootstrap.*`（env/force）以及依赖 pdfium 的 `morph.meta` / `render` / `thumbnails` / `match` / `images` / `document` / `stack`，在原生后端 / DLL 不可用时会报错。
 4. **运行时禁用** — 配置中的 `[plugins].disabled` / `disabled_actions` 可在注册后隐藏 Action。
 5. **权限** — 当 Directive 声明任一权限标志时，未声明的类别会被拒绝（见 [directive-yaml.md](指令YAML.md)）。
 

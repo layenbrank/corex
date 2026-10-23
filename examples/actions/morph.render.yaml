@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=../../schemas/directive.schema.json
-# morph.render — 参数示例（需要 pdfium，当前构建会 soft-fail）
+# morph.render — 单页渲染为 PNG base64（需要 pdfium.dll）
 # 运行: corex run examples/actions/morph.render.yaml -i pdf_path=C:/path/to/file.pdf
 name: action-morph-render
-description: "Action: morph.render (needs pdfium)"
+description: "Action: morph.render"
 inputs:
   - name: pdf_path
     required: true

@@ -44,4 +44,4 @@ cargo test -p corex-engine --test examples
 | `dialog.*` / `url.open` / `process.*` | [dialog.confirm.yaml](./dialog.confirm.yaml) · [url.open.yaml](./url.open.yaml) · [process.list.yaml](./process.list.yaml) | — |
 | `morph.*` | [morph.export.yaml](./morph.export.yaml) | [morph-demo.yaml](../directives/morph-demo.yaml) |
 
-平台标记：`capture.*`、`bootstrap.*`、`ui.*` 主要为 **Windows**；`morph.meta` / `morph.render` **尚未实现**（调用即报错）。
+平台标记：`capture.*`、`bootstrap.*`、`ui.*` 主要为 **Windows**；`morph.meta` / `render` 等渲染类需要捆绑的 `pdfium.dll`。

@@ -1,7 +1,7 @@
-# morph.meta — 参数示例（需要 pdfium，当前构建会 soft-fail）
+# morph.meta — 读取 PDF 元数据（需要 pdfium.dll）
 # 运行: corex run examples/actions/morph.meta.yaml -i pdf_path=C:/path/to/file.pdf
 name: action-morph-meta
-description: "Action: morph.meta (needs pdfium)"
+description: "Action: morph.meta"
 inputs:
   - name: pdf_path
     required: true
