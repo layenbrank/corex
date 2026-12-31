@@ -194,28 +194,43 @@ pub(crate) fn symbols() -> Symbols {
     })
 }
 
-/// 把控制台输出/输入代码页设成 UTF-8。
+/// 启动时借用控制台：记下原来的代码页 / 模式 / 光标，再切到 UTF-8。
 ///
 /// 只管**直连的控制台**：中文与 `✓` 经由 console 时按当前代码页解码，cp936 下会乱码。
 /// 输出被重定向（或经 PowerShell cmdlet 管道）时解码由读方决定，这里帮不上忙——
 /// 那种情况下的乱码要在读方设 `[Console]::OutputEncoding`，调用失败就忽略。
 ///
+/// 代码页是**整扇控制台**的属性，不是进程私有的。不还回去的话，PowerShell 的
+/// PSReadLine 会按启动时记下的编码继续读键盘；Ctrl+C 把进程直接打死时尤其明显，
+/// 表现就是提示符还在，字却打不进去，只能关窗口重开。
+///
 /// 注意：`shell.run` / `exec.run` 捕获的是**管道**字节，与这里无关；
 /// 管道侧的 OEM/GBK 解码在 `process_launch` 里处理。
 #[cfg(windows)]
 pub(crate) fn use_utf8_console() {
-    use windows::Win32::System::Console::{SetConsoleCP, SetConsoleOutputCP};
-    /// `CP_UTF8`
-    const UTF8_CODE_PAGE: u32 = 65001;
-    // 失败只意味着“没有 console 可设”，不是错误。
-    unsafe {
-        let _ = SetConsoleOutputCP(UTF8_CODE_PAGE);
-        let _ = SetConsoleCP(UTF8_CODE_PAGE);
-    }
+    console::borrow_utf8();
 }
 
 #[cfg(not(windows))]
 pub(crate) fn use_utf8_console() {}
+
+/// 把 [`use_utf8_console`] 改过的控制台状态还回去。
+///
+/// 正常返回、`clap` 报错退出、Ctrl+C / Ctrl+Break / 关窗口都要走这里。
+/// 没有快照（从未连上控制台，或根本不是 Windows）时是空操作。
+pub(crate) fn restore_console() {
+    #[cfg(windows)]
+    console::restore();
+}
+
+/// 离开作用域时归还控制台。`main` 的所有 `return` 都靠它，免得漏一条早退。
+pub(crate) struct ConsoleRestore;
+
+impl Drop for ConsoleRestore {
+    fn drop(&mut self) {
+        restore_console();
+    }
+}
 
 /// 控制台当前的输出代码页；没有连接控制台时为 `None`。
 ///
@@ -223,10 +238,166 @@ pub(crate) fn use_utf8_console() {}
 /// 读到别的值（或读不到）说明那次设置没生效，而中文乱码正是从那里开始的。
 #[cfg(windows)]
 pub(crate) fn console_page() -> Option<u32> {
-    use windows::Win32::System::Console::GetConsoleOutputCP;
-    // 没有控制台时返回 0，而不是报错。
-    let page = unsafe { GetConsoleOutputCP() };
-    (page != 0).then_some(page)
+    console::output_page()
+}
+
+/// Windows 控制台借用：启动时保存，退出或被 Ctrl+C 打断时归还。
+#[cfg(windows)]
+mod console {
+    use std::sync::{Once, OnceLock};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Console::{
+        CONSOLE_CURSOR_INFO, CONSOLE_MODE, CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT,
+        CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT, GetConsoleCP, GetConsoleCursorInfo, GetConsoleMode,
+        GetConsoleOutputCP, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        SetConsoleCP, SetConsoleCtrlHandler, SetConsoleCursorInfo, SetConsoleMode,
+        SetConsoleOutputCP,
+    };
+    use windows::core::BOOL;
+
+    /// `CP_UTF8`
+    const UTF8_CODE_PAGE: u32 = 65001;
+
+    #[derive(Clone, Copy)]
+    struct Cursor {
+        handle_kind: u8,
+        size: u32,
+        visible: bool,
+    }
+
+    #[derive(Clone, Copy)]
+    struct Mode {
+        handle_kind: u8,
+        bits: u32,
+    }
+
+    struct Snapshot {
+        input_cp: u32,
+        output_cp: u32,
+        modes: [Option<Mode>; 3],
+        cursors: [Option<Cursor>; 2],
+    }
+
+    static SNAPSHOT: OnceLock<Snapshot> = OnceLock::new();
+    static HOOK: Once = Once::new();
+
+    pub(super) fn borrow_utf8() {
+        SNAPSHOT.get_or_init(capture);
+        HOOK.call_once(install_hook);
+        unsafe {
+            let _ = SetConsoleOutputCP(UTF8_CODE_PAGE);
+            let _ = SetConsoleCP(UTF8_CODE_PAGE);
+        }
+    }
+
+    pub(super) fn restore() {
+        let Some(saved) = SNAPSHOT.get() else {
+            return;
+        };
+        unsafe {
+            if saved.input_cp != 0 {
+                let _ = SetConsoleCP(saved.input_cp);
+            }
+            if saved.output_cp != 0 {
+                let _ = SetConsoleOutputCP(saved.output_cp);
+            }
+        }
+        for mode in saved.modes.into_iter().flatten() {
+            if let Some(handle) = std_handle(mode.handle_kind) {
+                unsafe {
+                    let _ = SetConsoleMode(handle, CONSOLE_MODE(mode.bits));
+                }
+            }
+        }
+        for cursor in saved.cursors.into_iter().flatten() {
+            if let Some(handle) = std_handle(cursor.handle_kind) {
+                let info = CONSOLE_CURSOR_INFO {
+                    dwSize: cursor.size,
+                    bVisible: cursor.visible.into(),
+                };
+                unsafe {
+                    let _ = SetConsoleCursorInfo(handle, &info);
+                }
+            }
+        }
+    }
+
+    pub(super) fn output_page() -> Option<u32> {
+        // 没有控制台时返回 0，而不是报错。
+        let page = unsafe { GetConsoleOutputCP() };
+        (page != 0).then_some(page)
+    }
+
+    fn capture() -> Snapshot {
+        Snapshot {
+            input_cp: unsafe { GetConsoleCP() },
+            output_cp: unsafe { GetConsoleOutputCP() },
+            modes: [
+                read_mode(0, STD_INPUT_HANDLE),
+                read_mode(1, STD_OUTPUT_HANDLE),
+                read_mode(2, STD_ERROR_HANDLE),
+            ],
+            cursors: [
+                read_cursor(1, STD_OUTPUT_HANDLE),
+                read_cursor(2, STD_ERROR_HANDLE),
+            ],
+        }
+    }
+
+    fn read_mode(kind: u8, std: windows::Win32::System::Console::STD_HANDLE) -> Option<Mode> {
+        let handle = std_handle_from(std)?;
+        let mut mode = CONSOLE_MODE(0);
+        unsafe { GetConsoleMode(handle, &mut mode) }.ok()?;
+        Some(Mode {
+            handle_kind: kind,
+            bits: mode.0,
+        })
+    }
+
+    fn read_cursor(kind: u8, std: windows::Win32::System::Console::STD_HANDLE) -> Option<Cursor> {
+        let handle = std_handle_from(std)?;
+        let mut info = CONSOLE_CURSOR_INFO::default();
+        unsafe { GetConsoleCursorInfo(handle, &mut info) }.ok()?;
+        Some(Cursor {
+            handle_kind: kind,
+            size: info.dwSize,
+            visible: info.bVisible.as_bool(),
+        })
+    }
+
+    fn std_handle(kind: u8) -> Option<HANDLE> {
+        let std = match kind {
+            0 => STD_INPUT_HANDLE,
+            1 => STD_OUTPUT_HANDLE,
+            _ => STD_ERROR_HANDLE,
+        };
+        std_handle_from(std)
+    }
+
+    fn std_handle_from(std: windows::Win32::System::Console::STD_HANDLE) -> Option<HANDLE> {
+        let handle = unsafe { GetStdHandle(std) }.ok()?;
+        (!handle.is_invalid()).then_some(handle)
+    }
+
+    fn install_hook() {
+        unsafe {
+            let _ = SetConsoleCtrlHandler(Some(on_console_ctrl), true);
+        }
+    }
+
+    /// 先把控制台还回去，再交给后面的处理函数。
+    ///
+    /// 返回 `FALSE`：我们不吞掉事件。`corex run` 没有自己的 Ctrl+C 监听，系统默认
+    /// 处理会结束进程；`watch attach` / `cron` 会先被后注册的 tokio 处理器接住
+    /// （后注册的先调用），进程继续活着，退出前 `ConsoleRestore` 会再还一次。
+    unsafe extern "system" fn on_console_ctrl(event: u32) -> BOOL {
+        match event {
+            CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT
+            | CTRL_SHUTDOWN_EVENT => restore(),
+            _ => {}
+        }
+        BOOL(0)
+    }
 }
 
 /// 往 stdout 写一行；见 [`line`]。
@@ -275,5 +446,19 @@ mod tests {
             assert!(!UNICODE.of(role).is_empty(), "{role:?}");
         }
         assert!(ASCII.tick.is_ascii());
+    }
+
+    /// 借用 UTF-8 之后必须能还回原来的代码页，否则 Ctrl+C 会把 PowerShell 留在 65001。
+    #[cfg(windows)]
+    #[test]
+    fn restore_console_puts_code_page_back() {
+        let Some(before) = console_page() else {
+            return;
+        };
+        use_utf8_console();
+        let _guard = ConsoleRestore;
+        assert_eq!(console_page(), Some(65001));
+        restore_console();
+        assert_eq!(console_page(), Some(before));
     }
 }

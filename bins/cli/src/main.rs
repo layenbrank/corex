@@ -46,9 +46,17 @@ async fn main() -> ExitCode {
     clap_complete::CompleteEnv::with_factory(<Cli as clap::CommandFactory>::command).complete();
 
     // 先设控制台代码页：中文与符号经 console 输出时按当前代码页解码，cp936 下会乱码。
+    // 这是向控制台借的状态，任何退出路径都要还，否则 PowerShell 会留下一个打不进字的窗口。
     output::use_utf8_console();
+    let _console = output::ConsoleRestore;
 
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            let _ = err.print();
+            return ExitCode::from(err.exit_code() as u8);
+        }
+    };
 
     // 配置在任何分派之前只读一次：文件存在却解析失败必须让整次运行失败，
     // 而不是把默认值悄悄糊到命令的一部分上。
