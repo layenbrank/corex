@@ -8,6 +8,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 See also [Conventional Commits](https://www.conventionalcommits.org/).
 
 ---
+## [15.0.0](https://github.com/layenbrank/corex/compare/v14.0.0..v15.0.0) - 2026-12-31
+
+### 💥 Breaking Changes
+
+- **(release)** 平台标识改用 Rust target triple
+> BREAKING CHANGE:release 资产名 corex-{tag}-windows-x64.zip 改为 corex-{tag}-x86_64-pc-windows-msvc.zip · ([`35ceec4`](https://github.com/layenbrank/corex/commit/35ceec4aa904705a37bc7b77cbe2378efaa7fbf9)) · lh
+
+- 指令收敛到 SQLite 与 JSON，新增 UI 稳定层和 MCP 内联图像
+> BREAKING CHANGE:移除 YAML 指令文件与 [directives].auto_import，详见 docs/changelog/破坏性变更-v15.md · ([`7ea5948`](https://github.com/layenbrank/corex/commit/7ea5948962f911d8cdf81d35f2b3170f152b1c74)) · layen
+
+
+### 🚀 Features
+- **(morph)** 落地 pdfium 渲染与页整理动作 · ([`9a1591e`](https://github.com/layenbrank/corex/commit/9a1591ec30264f5b902a8c80c49b6037c14e37ca)) · lh
+- 💥 **(release)** 平台标识改用 Rust target triple — **breaking** · ([`35ceec4`](https://github.com/layenbrank/corex/commit/35ceec4aa904705a37bc7b77cbe2378efaa7fbf9)) · lh
+- 💥 指令收敛到 SQLite 与 JSON，新增 UI 稳定层和 MCP 内联图像 — **breaking** · ([`7ea5948`](https://github.com/layenbrank/corex/commit/7ea5948962f911d8cdf81d35f2b3170f152b1c74)) · layen
+
+
+### 🐛 Bug Fixes
+- **(cli)** 退出或 Ctrl+C 时还原 Windows 控制台状态 · ([`c6dc946`](https://github.com/layenbrank/corex/commit/c6dc946169a71a3a84e6adfaeaf34f228c414e5c)) · layen
+- **(updater)** 保留改名前的归档名回退，保住 corex update --version <旧版本> · ([`56da52c`](https://github.com/layenbrank/corex/commit/56da52cc82d253b08d14e91ba3dc5f56495dd3c8)) · lh
+
+
+### 📚 Documentation
+- **(morph)** 同步内置 Action 与示例说明 · ([`54e3dd9`](https://github.com/layenbrank/corex/commit/54e3dd971906d525594bbd90f4808e5a69293fee)) · lh
+
+
+### 🔧 Miscellaneous
+- **(mcp)** 添加 Cursor mcp.json 并启用 [mcp] 默认配置 · ([`5cfe3c6`](https://github.com/layenbrank/corex/commit/5cfe3c64f885a2bef4932f390549337c8f477e39)) · layen
+
+---
 ## [14.0.0](https://github.com/layenbrank/corex/compare/v13.2.0..v14.0.0) - 2026-10-11
 
 ### 🚀 Features
@@ -757,6 +787,7 @@ See also [Conventional Commits](https://www.conventionalcommits.org/).
 - fluxor.yml · ([`322cb9c`](https://github.com/layenbrank/corex/commit/322cb9cb8c1e91f0b0a0b47e0014ae4c872fa846)) · layenbrank
 - Remove legacy notification examples and related files to streamline the project structure and focus on the updated notification system. This includes deleting old test files, configuration files, and XML templates that are no longer in use. · ([`fc89b31`](https://github.com/layenbrank/corex/commit/fc89b313725223dd1b0ce38ed5ad6b877f9a16e8)) · 李贺
 
+[15.0.0]: https://github.com/layenbrank/corex/compare/v14.0.0..v15.0.0
 [14.0.0]: https://github.com/layenbrank/corex/compare/v13.2.0..v14.0.0
 [13.2.0]: https://github.com/layenbrank/corex/compare/v13.1.0..v13.2.0
 [13.1.0]: https://github.com/layenbrank/corex/compare/v13.0.0..v13.1.0
