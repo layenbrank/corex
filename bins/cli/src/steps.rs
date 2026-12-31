@@ -124,26 +124,21 @@ fn rows(steps: &[Step]) -> Vec<Row<'_>> {
 mod tests {
     use super::*;
 
-    fn directive(steps_yaml: &str) -> corex_engine::Directive {
-        corex_engine::Directive::from_yaml_str(&format!("name: probe\nsteps:\n{steps_yaml}"))
-            .expect("fixture parses")
+    fn directive(steps_json: &str) -> corex_engine::Directive {
+        corex_engine::Directive::from_json_str(&format!(
+            "{{\"name\":\"probe\",\"steps\":{steps_json}}}"
+        ))
+        .expect("fixture parses")
     }
 
     #[test]
     fn outline_keeps_the_nesting() {
-        let directive = directive(concat!(
-            "  - id: pick\n",
-            "    if:\n",
-            "      eq: [\"{{input.mode}}\", prod]\n",
-            "    then:\n",
-            "      - id: a\n",
-            "        action: template.render\n",
-            "    else:\n",
-            "      - id: b\n",
-            "        action: template.render\n",
-            "  - id: last\n",
-            "    action: template.render\n",
-        ));
+        let directive = directive(
+            r#"[
+              {"id":"pick","if":{"eq":["{{input.mode}}","prod"]},"then":[{"id":"a","action":"template.render"}],"else":[{"id":"b","action":"template.render"}]},
+              {"id":"last","action":"template.render"}
+            ]"#,
+        );
         let rendered = outline(&directive.steps, &ActionRegistry::new()).join("\n");
         assert!(rendered.contains("pick  if"), "{rendered}");
         assert!(rendered.contains("  a  template.render"), "{rendered}");
@@ -155,12 +150,9 @@ mod tests {
     /// 提纲里的动作行要带上它要求的权限类别——预览的一半价值就在「它会碰什么」。
     #[test]
     fn outline_shows_required_permissions() {
-        let directive = directive(concat!(
-            "  - id: write\n",
-            "    action: file.write\n",
-            "  - id: wait\n",
-            "    action: template.render\n",
-        ));
+        let directive = directive(
+            r#"[{"id":"write","action":"file.write"},{"id":"wait","action":"template.render"}]"#,
+        );
         let mut registry = ActionRegistry::new();
         registry.register_builtins();
         let rendered = outline(&directive.steps, &registry).join("\n");
@@ -176,14 +168,9 @@ mod tests {
     /// （判定本身在 `corex_engine`，这里只确认 CLI 拿到的提纲也下到了那一层。）
     #[test]
     fn outline_reaches_nested_steps() {
-        let directive = directive(concat!(
-            "  - id: loop\n",
-            "    repeat:\n",
-            "      count: 2\n",
-            "    steps:\n",
-            "      - id: inner\n",
-            "        action: does.not.exist\n",
-        ));
+        let directive = directive(
+            r#"[{"id":"loop","repeat":{"count":2},"steps":[{"id":"inner","action":"does.not.exist"}]}]"#,
+        );
         let rendered = outline(&directive.steps, &ActionRegistry::new()).join("\n");
         assert!(rendered.contains("  inner  does.not.exist"), "{rendered}");
     }

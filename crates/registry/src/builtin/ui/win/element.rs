@@ -179,7 +179,7 @@ pub(crate) fn element_in_scope(
 }
 
 pub(crate) fn element_map_with_selectors(el: &uiautomation::UIElement) -> BTreeMap<String, Value> {
-    use crate::builtin::ui::kernel::{selector_chain_to_yaml, suggest_selectors};
+    use crate::builtin::ui::kernel::{selector_chain_to_json, suggest_selectors};
     let mut m = elem_to_map(el);
     let aid = m.get("automation_id").and_then(|v| v.as_str());
     let name = m.get("name").and_then(|v| v.as_str());
@@ -210,8 +210,8 @@ pub(crate) fn element_map_with_selectors(el: &uiautomation::UIElement) -> BTreeM
         .collect();
     m.insert("selectors".into(), Value::Array(selectors));
     m.insert(
-        "selectors_yaml".into(),
-        Value::Str(selector_chain_to_yaml(&chain)),
+        "selectors_json".into(),
+        Value::Str(selector_chain_to_json(&chain)),
     );
     m
 }
@@ -379,6 +379,107 @@ fn element_enabled(el: &uiautomation::UIElement) -> bool {
     el.is_enabled().unwrap_or(false) && !el.is_offscreen().unwrap_or(true)
 }
 
+fn bounds_tuple(el: &uiautomation::UIElement) -> Option<(i32, i32, i32, i32)> {
+    let rect = el.get_bounding_rectangle().ok()?;
+    Some((
+        rect.get_left(),
+        rect.get_top(),
+        rect.get_width(),
+        rect.get_height(),
+    ))
+}
+
+fn hit_belongs_to(target: &uiautomation::UIElement, hit: &uiautomation::UIElement) -> bool {
+    let Ok(auto) = uiautomation::UIAutomation::new() else {
+        return false;
+    };
+    if auto.compare_elements(target, hit).unwrap_or(false) {
+        return true;
+    }
+    let Ok(walker) = auto.get_control_view_walker() else {
+        return false;
+    };
+    let mut current = hit.clone();
+    for _ in 0..32 {
+        match walker.get_parent(&current) {
+            Ok(parent) => {
+                if auto.compare_elements(target, &parent).unwrap_or(false) {
+                    return true;
+                }
+                current = parent;
+            }
+            Err(_) => break,
+        }
+    }
+    false
+}
+
+fn wait_bounds_stable(
+    map: &BTreeMap<String, Value>,
+    ctx: &ExecutionContext,
+    chain: &[ElementSelector],
+    el: &uiautomation::UIElement,
+    timeout_ms: u64,
+) -> Result<uiautomation::UIElement, ActionError> {
+    let hint = chain
+        .first()
+        .map(|s| s.hint())
+        .unwrap_or_else(|| "selector".into());
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
+    let mut current = el.clone();
+    let mut last = bounds_tuple(&current);
+    let mut same = 1u32;
+    while same < 2 {
+        if Instant::now() >= deadline {
+            return Err(ActionError::ui_with_hint(
+                "ui_sync_timeout",
+                &hint,
+                "等待元素布局稳定超时",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(80));
+        current = find_with_chain(map, ctx, chain, 200).unwrap_or(current);
+        let now = bounds_tuple(&current);
+        if now.is_some() && now == last {
+            same += 1;
+        } else {
+            same = 1;
+            last = now;
+        }
+    }
+    Ok(current)
+}
+
+fn ensure_receives_events(el: &uiautomation::UIElement, hint: &str) -> Result<(), ActionError> {
+    let Some((x, y, w, h)) = bounds_tuple(el) else {
+        return Err(ActionError::ui_with_hint(
+            "ui_not_clickable",
+            hint,
+            "元素没有可点击区域",
+        ));
+    };
+    if w <= 0 || h <= 0 {
+        return Err(ActionError::ui_with_hint(
+            "ui_not_clickable",
+            hint,
+            "元素没有可点击区域",
+        ));
+    }
+    let cx = x + w / 2;
+    let cy = y + h / 2;
+    let hit = element_at_point(cx, cy).map_err(|_| {
+        ActionError::ui_with_hint("ui_not_clickable", hint, "点击点被遮挡或无法命中")
+    })?;
+    if !hit_belongs_to(el, &hit) {
+        return Err(ActionError::ui_with_hint(
+            "ui_not_clickable",
+            hint,
+            "点击点被其他窗口或弹层遮挡",
+        ));
+    }
+    Ok(())
+}
+
 fn wait_element_state(
     map: &BTreeMap<String, Value>,
     ctx: &ExecutionContext,
@@ -387,31 +488,36 @@ fn wait_element_state(
     timeout_ms: u64,
     poll_ms: u64,
 ) -> Result<uiautomation::UIElement, ActionError> {
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     let hint = chain
         .first()
         .map(|s| s.hint())
         .unwrap_or_else(|| "selector".into());
-    loop {
-        match state {
-            WaitState::Present | WaitState::Enabled => {
-                if let Ok(el) = find_with_chain(map, ctx, chain, poll_ms.min(500))
-                    && (state == WaitState::Present || element_enabled(&el))
-                {
-                    return Ok(el);
-                }
-            }
-            WaitState::Absent => unreachable!("absent handled in ui_element_wait_impl"),
+    let hwnd = resolve_scope_hwnd(map, ctx).ok();
+    let found = super::wait::hybrid_wait(timeout_ms, poll_ms, hwnd, || match state {
+        WaitState::Present | WaitState::Enabled => {
+            find_with_chain(map, ctx, chain, poll_ms.min(500))
+                .ok()
+                .filter(|el| state == WaitState::Present || element_enabled(el))
         }
-        if Instant::now() >= deadline {
-            return Err(ActionError::ui_with_hint(
-                "ui_sync_timeout",
-                &hint,
-                "等待元素超时",
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(poll_ms));
+        WaitState::Absent => unreachable!("absent handled in ui_element_wait_impl"),
+    });
+    found.ok_or_else(|| ActionError::ui_with_hint("ui_sync_timeout", &hint, "等待元素超时"))
+}
+
+fn apply_ref_hwnd(
+    map: &mut BTreeMap<String, Value>,
+    ctx: &ExecutionContext,
+) -> Result<(), ActionError> {
+    if map.get("hwnd").is_some() {
+        return Ok(());
     }
+    let Some(snap_ref) = map.get("ref").and_then(|v| v.as_str()) else {
+        return Ok(());
+    };
+    if let Some(hwnd) = ctx.ui_snapshot_ref(snap_ref)?.hwnd {
+        map.insert("hwnd".into(), Value::Int(hwnd));
+    }
+    Ok(())
 }
 
 pub async fn ui_elements_impl(
@@ -422,7 +528,8 @@ pub async fn ui_elements_impl(
     let exec_ctx = ctx.clone();
     let depth = opt_i64(&map, "depth", 3).clamp(1, 10) as u32;
     let limit = opt_i64(&map, "limit", 50).clamp(1, 500) as usize;
-    tokio::task::spawn_blocking(move || {
+    let compact = opt_bool(&map, "compact", true);
+    let (out, refs) = tokio::task::spawn_blocking(move || {
         let auto = uiautomation::UIAutomation::new()
             .map_err(|e| ActionError::execution(format!("UIAutomation 初始化失败: {e}")))?;
         let hwnd = resolve_scope_hwnd(&map, &exec_ctx)?;
@@ -432,17 +539,50 @@ pub async fn ui_elements_impl(
             .map_err(|e| ActionError::execution(format!("ElementFromHandle 失败: {e}")))?;
         let matcher = auto.create_matcher().from(root).depth(depth).timeout(500);
         let found = matcher.find_all().unwrap_or_default();
+        let mut refs = std::collections::HashMap::new();
         let items: Vec<Value> = found
             .iter()
             .take(limit)
-            .map(|el| Value::Map(elem_to_map(el)))
+            .enumerate()
+            .map(|(i, el)| {
+                let mut m = elem_to_map_with_options(el, !compact);
+                let snap_ref = format!("e{}", i + 1);
+                m.insert("ref".into(), Value::Str(snap_ref.clone()));
+                refs.insert(
+                    snap_ref,
+                    corex_core::UiSnapTarget {
+                        name: m
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
+                        automation_id: m
+                            .get("automation_id")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
+                        control_type: m
+                            .get("control_type")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
+                        class: m
+                            .get("class")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
+                        hwnd: Some(hwnd.0 as isize as i64),
+                    },
+                );
+                Value::Map(m)
+            })
             .collect();
         let mut out = BTreeMap::new();
         out.insert("elements".into(), Value::Array(items));
-        Ok(Value::Map(out))
+        Ok::<_, ActionError>((Value::Map(out), refs))
     })
     .await
-    .map_err(|e| ActionError::execution(format!("ui.element.list 失败: {e}")))?
+    .map_err(|e| ActionError::execution(format!("ui.element.list 失败: {e}")))??;
+    let snapshot_id = ctx.replace_ui_snapshot(refs);
+    let mut map_out = out.as_map().cloned().unwrap_or_default();
+    map_out.insert("snapshot_id".into(), Value::Int(snapshot_id as i64));
+    Ok(Value::Map(map_out))
 }
 
 pub async fn ui_elements_probe_impl(params: BTreeMap<String, Value>) -> Result<Value, ActionError> {
@@ -491,10 +631,11 @@ pub async fn ui_element_find_impl(
     params: Value,
     ctx: &mut ExecutionContext,
 ) -> Result<Value, ActionError> {
-    let map = require_map(&params)?.clone();
+    let mut map = require_map(&params)?.clone();
+    apply_ref_hwnd(&mut map, ctx)?;
     let exec_ctx = ctx.clone();
     let timeout_ms = opt_i64(&map, "timeout_ms", 3000).max(0) as u64;
-    let chain = selector_chain_from_params(&map, exec_ctx.ui_depth())?;
+    let chain = selector_chain_or_ref(&map, &exec_ctx, exec_ctx.ui_depth())?;
     tokio::task::spawn_blocking(move || {
         let el = find_with_chain(&map, &exec_ctx, &chain, timeout_ms)?;
         Ok(Value::Map(element_map_with_selectors(&el)))
@@ -507,10 +648,11 @@ pub async fn ui_element_exists_impl(
     params: Value,
     ctx: &mut ExecutionContext,
 ) -> Result<Value, ActionError> {
-    let map = require_map(&params)?.clone();
+    let mut map = require_map(&params)?.clone();
+    apply_ref_hwnd(&mut map, ctx)?;
     let exec_ctx = ctx.clone();
     let timeout_ms = opt_i64(&map, "timeout_ms", 2000).max(0) as u64;
-    let chain = selector_chain_from_params(&map, exec_ctx.ui_depth())?;
+    let chain = selector_chain_or_ref(&map, &exec_ctx, exec_ctx.ui_depth())?;
     tokio::task::spawn_blocking(move || {
         let found = find_with_chain(&map, &exec_ctx, &chain, timeout_ms);
         let mut out = BTreeMap::new();
@@ -536,34 +678,43 @@ pub async fn ui_element_click_impl(
     params: Value,
     ctx: &mut ExecutionContext,
 ) -> Result<Value, ActionError> {
-    let map = require_map(&params)?.clone();
+    let mut map = require_map(&params)?.clone();
+    apply_ref_hwnd(&mut map, ctx)?;
     let exec_ctx = ctx.clone();
-    let timeout_ms = opt_i64(&map, "timeout_ms", 3000).max(0) as u64;
+    let timeout_ms = ctx.scale_ui_timeout_ms(opt_i64(&map, "timeout_ms", 3000).max(0) as u64);
     let safe = opt_bool(&map, "safe", true);
-    let chain = selector_chain_from_params(&map, exec_ctx.ui_depth())?;
+    let chain = selector_chain_or_ref(&map, &exec_ctx, exec_ctx.ui_depth())?;
     tokio::task::spawn_blocking(move || {
+        let hint = chain
+            .first()
+            .map(|s| s.hint())
+            .unwrap_or_else(|| "selector".into());
         let el = if safe {
             wait_element_state(
                 &map,
                 &exec_ctx,
                 &chain,
                 WaitState::Enabled,
-                timeout_ms.clamp(500, 3000),
+                timeout_ms.clamp(500, 8000),
                 200,
             )?
         } else {
             find_with_chain(&map, &exec_ctx, &chain, timeout_ms)?
         };
+        let el = if safe {
+            wait_bounds_stable(&map, &exec_ctx, &chain, &el, timeout_ms.clamp(500, 8000))?
+        } else {
+            el
+        };
         if safe && !element_enabled(&el) {
-            let hint = chain
-                .first()
-                .map(|s| s.hint())
-                .unwrap_or_else(|| "selector".into());
             return Err(ActionError::ui_with_hint(
                 "ui_not_clickable",
                 &hint,
                 "元素不可点击",
             ));
+        }
+        if safe {
+            ensure_receives_events(&el, &hint)?;
         }
         el.click()
             .map_err(|e| ActionError::execution(format!("元素点击失败: {e}")))?;
@@ -577,39 +728,39 @@ pub async fn ui_element_wait_impl(
     params: Value,
     ctx: &mut ExecutionContext,
 ) -> Result<Value, ActionError> {
-    let map = require_map(&params)?.clone();
+    let mut map = require_map(&params)?.clone();
+    apply_ref_hwnd(&mut map, ctx)?;
     let exec_ctx = ctx.clone();
-    let timeout_ms = map
-        .get("timeout_ms")
-        .and_then(|v| v.as_i64())
-        .ok_or_else(|| ActionError::MissingParam("timeout_ms".into()))?
-        .max(1) as u64;
+    let timeout_ms = ctx.scale_ui_timeout_ms(
+        map.get("timeout_ms")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| ActionError::MissingParam("timeout_ms".into()))?
+            .max(1) as u64,
+    );
     let state = wait_state_from_params(&map)?;
     let poll = poll_interval_ms(&map, 200);
-    let chain = selector_chain_from_params(&map, exec_ctx.ui_depth())?;
+    let chain = selector_chain_or_ref(&map, &exec_ctx, exec_ctx.ui_depth())?;
     tokio::task::spawn_blocking(move || {
         if state == WaitState::Absent {
-            let deadline = Instant::now() + Duration::from_millis(timeout_ms);
             let hint = chain
                 .first()
                 .map(|s| s.hint())
                 .unwrap_or_else(|| "selector".into());
-            loop {
-                if !element_present(&map, &exec_ctx, &chain, poll.min(500)) {
-                    let mut m = BTreeMap::new();
-                    m.insert("absent".into(), Value::Bool(true));
-                    m.insert("selector_hint".into(), Value::Str(hint));
-                    return Ok(Value::Map(m));
-                }
-                if Instant::now() >= deadline {
-                    return Err(ActionError::ui_with_hint(
-                        "ui_login_pending",
-                        &hint,
-                        "等待元素消失超时",
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(poll));
+            let hwnd = resolve_scope_hwnd(&map, &exec_ctx).ok();
+            let gone = super::wait::hybrid_wait(timeout_ms, poll, hwnd, || {
+                (!element_present(&map, &exec_ctx, &chain, poll.min(500))).then_some(())
+            });
+            if gone.is_some() {
+                let mut m = BTreeMap::new();
+                m.insert("absent".into(), Value::Bool(true));
+                m.insert("selector_hint".into(), Value::Str(hint));
+                return Ok(Value::Map(m));
             }
+            return Err(ActionError::ui_with_hint(
+                "ui_login_pending",
+                &hint,
+                "等待元素消失超时",
+            ));
         }
         let el = wait_element_state(&map, &exec_ctx, &chain, state, timeout_ms, poll)?;
         Ok(Value::Map(elem_to_map(&el)))
@@ -622,10 +773,11 @@ pub async fn ui_element_get_impl(
     params: Value,
     ctx: &mut ExecutionContext,
 ) -> Result<Value, ActionError> {
-    let map = require_map(&params)?.clone();
+    let mut map = require_map(&params)?.clone();
+    apply_ref_hwnd(&mut map, ctx)?;
     let exec_ctx = ctx.clone();
     let timeout_ms = opt_i64(&map, "timeout_ms", 3000).max(0) as u64;
-    let chain = selector_chain_from_params(&map, exec_ctx.ui_depth())?;
+    let chain = selector_chain_or_ref(&map, &exec_ctx, exec_ctx.ui_depth())?;
     tokio::task::spawn_blocking(move || {
         let el = find_with_chain(&map, &exec_ctx, &chain, timeout_ms)?;
         let value = element_value_text(&el);
@@ -645,15 +797,16 @@ pub async fn ui_element_set_impl(
     params: Value,
     ctx: &mut ExecutionContext,
 ) -> Result<Value, ActionError> {
-    let map = require_map(&params)?.clone();
+    let mut map = require_map(&params)?.clone();
     let value = map
         .get("value")
         .and_then(|v| v.as_str())
         .ok_or_else(|| ActionError::MissingParam("value".into()))?
         .to_string();
+    apply_ref_hwnd(&mut map, ctx)?;
     let exec_ctx = ctx.clone();
     let timeout_ms = opt_i64(&map, "timeout_ms", 3000).max(0) as u64;
-    let chain = selector_chain_from_params(&map, exec_ctx.ui_depth())?;
+    let chain = selector_chain_or_ref(&map, &exec_ctx, exec_ctx.ui_depth())?;
     tokio::task::spawn_blocking(move || {
         let el = find_with_chain(&map, &exec_ctx, &chain, timeout_ms)?;
         set_element_value(&el, &value)?;

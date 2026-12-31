@@ -36,16 +36,16 @@ corex ui element tree --title "无标题 - Notepad" --format tree
 corex ui element get --title "无标题 - Notepad" --control-type document
 corex ui element get --title "记事本" --class Edit
 corex ui element point --x 640 --y 480
-corex ui element inspect --copy-yaml
+corex ui element inspect --copy-json
 ```
 
 - `element tree` / `element get` **必须** `--hwnd` 或 `--title`（否则 `ui_scope_required`）
 - `element inspect` 用全局左键确认（FlaUI 四边框高亮 + `GetAsyncKeyState`），不依赖 overlay 焦点；悬停时在元素上方显示一条深色标签（`控件类型 "名称"`），scope 外点击会 stderr 提示
-- 输出含 `ancestors[]`、`selectors_yaml`；可选 `--redact` 打码 `name` / `automation_id`（含 ancestors）
+- 输出含 `ancestors[]`、`selectors_json`；可选 `--redact` 打码 `name` / `automation_id`（含 ancestors）
 - 企业门禁与 daemon 对齐：`plugins.disabled`、`disabled_actions`、`[runtime].strict_permissions`；probe 写入 `audit.jsonl`（`ui.probe`）
 - 审计 / 门禁 action id：`ui.window.list` / `ui.window.desktop` / `ui.element.list` / `ui.element.find` / `ui.element.point` / `ui.element.inspect`
 
-推荐流程：window list → element tree/get → 粘贴 YAML → `corex run ui-smoke-notepad` 验证。
+推荐流程：window list → element tree/get → 粘贴 JSON → `corex run ui-smoke-notepad` 验证。
 
 ## 结构化错误
 
@@ -58,6 +58,7 @@ corex ui element inspect --copy-yaml
 | `ui_sync_timeout`       | 元素/窗口等待超时               |
 | `ui_scope_required`     | Probe 缺少 `--hwnd` / `--title` |
 | `ui_desktop_not_found`  | 桌面 Shell 窗口未找到           |
+| `ui_stale_ref`          | 快照 `ref` 过期，需重新 `ui.element.list` |
 
 适用时，`audit.jsonl` 会包含 `ui_phase`、`error_code`，以及脱敏后的 `selector_hint`；权限拒绝步骤另有 `denied: true` 与 `error_kind`。
 
@@ -65,23 +66,27 @@ corex ui element inspect --copy-yaml
 
 使用 `shell.run`：
 
-```yaml
-params:
-  command: "C:\\Path\\App.exe"
-  wait: detach
-  if_running: skip
-  if_running_window:
-    title_contains: 'MyApp'
-    prefer_largest: true
+```json
+{
+  "params": {
+    "command": "C:\\Path\\App.exe",
+    "wait": "detach",
+    "if_running": "skip",
+    "if_running_window": {
+      "title_contains": "MyApp",
+      "prefer_largest": true
+    }
+  }
+}
 ```
 
 ## 指令输入
 
-YAML 中带 `default` 的可选输入：调用方省略该键，**或**传入空字符串时，会应用默认值。升级后请把 `examples/directives/` 里的示例收进指令库（`corex directive import examples/directives`），旧版留在 `%AppData%\corex\data\directives\` 里的 YAML 会在首次打开库时自动导入一次。
+JSON 中带 `default` 的可选输入：调用方省略该键，**或**传入空字符串时，会应用默认值。把 `examples/directives/` 里的示例收进指令库用 `corex directive import examples/directives`。
 
 ## 冒烟测试
 
-[`examples/directives/ui-smoke-notepad.yaml`](../../examples/directives/ui-smoke-notepad.yaml) 在 **Win11 记事本**（简体中文）上覆盖 13 个 `ui.*` Action。
+[`examples/directives/ui-smoke-notepad.json`](../../examples/directives/ui-smoke-notepad.json) 在 **Win11 记事本**（简体中文）上覆盖 `ui.*` Action，并用 `wait_idle` / `capture.wait_stable` 代替固定休眠。
 
 Win11 记事本注意：
 
@@ -97,7 +102,7 @@ corex run ui-smoke-notepad -i close_after=false   # 保持窗口以便检查
 
 拉取代码后请重建 corex（`ui.key` 需支持 `End`/`Home`）。
 
-升级后同步 `%AppData%\corex\data\directives\`。
+升级后请重新 `corex directive import examples/directives`。
 
 ## 运行时 UI profile
 
@@ -110,11 +115,11 @@ ui_profile = "patient"          # baseline | fast | patient
 # ui_settle_limit = 0          # 限制累计 ui.wait ms（fast 预设 = 2000）
 ```
 
-| Profile    | `ui_selector_depth` | `ui_settle_limit` |
-| ---------- | ------------------- | ----------------- |
-| `baseline` | 8                   | 0（不限制）       |
-| `fast`     | 5                   | 2000              |
-| `patient`  | 12                  | 0                 |
+| Profile    | `ui_selector_depth` | `ui_settle_limit` | 超时倍率 |
+| ---------- | ------------------- | ----------------- | -------- |
+| `baseline` | 8                   | 0（不限制）       | 1.0      |
+| `fast`     | 5                   | 2000              | 0.6      |
+| `patient`  | 12                  | 0                 | 2.0      |
 
 旧值 `ui_profile = "default"` 视为 `baseline` 别名。
 
@@ -125,5 +130,5 @@ Win11 记事本：输入后标签从「无标题」变为首行内容。起始�
 - [actions.md](../reference/内置Action.md)
 - [compliance.md](../ops/合规说明.md)
 - [enterprise-deploy.md](../ops/企业部署.md)
-- [examples/directives/wechat-send-message.yaml](../../examples/directives/wechat-send-message.yaml)
-- [examples/directives/ui-smoke-notepad.yaml](../../examples/directives/ui-smoke-notepad.yaml)
+- [examples/directives/wechat-send-message.json](../../examples/directives/wechat-send-message.json)
+- [examples/directives/ui-smoke-notepad.json](../../examples/directives/ui-smoke-notepad.json)

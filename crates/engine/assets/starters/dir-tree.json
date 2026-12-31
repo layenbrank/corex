@@ -1,0 +1,36 @@
+{
+  "name": "dir-tree",
+  "bucket": "data",
+  "description": "列出一个目录的树形结构（默认当前目录）",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "path",
+      "description": "要查看的目录",
+      "required": false,
+      "default": "."
+    },
+    {
+      "name": "depth",
+      "description": "展开深度",
+      "required": false,
+      "default": 1
+    }
+  ],
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "tree",
+      "action": "dir.read",
+      "params": {
+        "path": "{{input.path}}",
+        "mode": "tree",
+        "max_depth": "{{input.depth}}",
+        "max_entries": 200
+      },
+      "save_to": "tree"
+    }
+  ]
+}

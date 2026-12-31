@@ -343,7 +343,7 @@ impl State {
             None => None,
         };
         let directive = match (&path, name) {
-            (Some(p), _) => Directive::from_yaml_file(p)?,
+            (Some(p), _) => Directive::from_json_file(p)?,
             (None, Some(n)) => {
                 self.ensure_directive_allowed(n)?;
                 check_name(n)?;

@@ -15,7 +15,7 @@ fn ctx_with(inputs: &[(&str, &str)]) -> ExecutionContext {
 }
 
 async fn render(yaml: &str, ctx: ExecutionContext) -> Result<Value, EngineError> {
-    let directive = Directive::from_yaml_str(yaml).expect("parse Directive");
+    let directive = Directive::from_json_str(yaml).expect("parse Directive");
     let mut registry = ActionRegistry::new();
     registry.register_builtins();
     Pipeline::new(Arc::new(registry))
@@ -23,18 +23,28 @@ async fn render(yaml: &str, ctx: ExecutionContext) -> Result<Value, EngineError>
         .await
 }
 
-const FILTERS: &str = r#"
-name: raw-filters
-inputs:
-  - name: qry
-    required: true
-  - name: cp
-    required: false
-steps:
-  - id: url
-    action: template.render
-    params:
-      template: "https://x/?q={{ qry | urlencode }}&n={{ qry | length }}&pt={{ pt | default('page.home') }}&cp={% if cp is defined and cp != '' %}{{ cp }}{% else %}{{ qry | length }}{% endif %}"
+const FILTERS: &str = r#"{
+  "name": "raw-filters",
+  "inputs": [
+    {
+      "name": "qry",
+      "required": true
+    },
+    {
+      "name": "cp",
+      "required": false
+    }
+  ],
+  "steps": [
+    {
+      "id": "url",
+      "action": "template.render",
+      "params": {
+        "template": "https://x/?q={{ qry | urlencode }}&n={{ qry | length }}&pt={{ pt | default('page.home') }}&cp={% if cp is defined and cp != '' %}{{ cp }}{% else %}{{ qry | length }}{% endif %}"
+      }
+    }
+  ]
+}
 "#;
 
 #[tokio::test]
@@ -70,26 +80,39 @@ async fn conditional_takes_then_branch_on_input() {
     );
 }
 
-const NAMESPACES: &str = r#"
-name: raw-namespaces
-inputs:
-  - name: who
-    default: "corex"
-variables:
-  prefix: "Hi"
-steps:
-  - id: first
-    action: template.render
-    params:
-      template: "{{ prefix }}"
-    save_to: first_text
-  - id: second
-    action: template.render
-    params:
-      template: "{{ first_text }}|{{ step.first }}|{{ steps.first }}|{{ input.who }}|{{ var.prefix }}|{{ env.COREX_TEST }}"
-      context:
-        prefix: "{{prefix}}"
-    save_to: joined
+const NAMESPACES: &str = r#"{
+  "name": "raw-namespaces",
+  "inputs": [
+    {
+      "name": "who",
+      "default": "corex"
+    }
+  ],
+  "variables": {
+    "prefix": "Hi"
+  },
+  "steps": [
+    {
+      "id": "first",
+      "action": "template.render",
+      "params": {
+        "template": "{{ prefix }}"
+      },
+      "save_to": "first_text"
+    },
+    {
+      "id": "second",
+      "action": "template.render",
+      "params": {
+        "template": "{{ first_text }}|{{ step.first }}|{{ steps.first }}|{{ input.who }}|{{ var.prefix }}|{{ env.COREX_TEST }}",
+        "context": {
+          "prefix": "{{prefix}}"
+        }
+      },
+      "save_to": "joined"
+    }
+  ]
+}
 "#;
 
 #[tokio::test]
@@ -102,13 +125,18 @@ async fn exposes_resolver_namespaces_to_jinja() {
 
 #[test]
 fn undefined_variable_still_fails_loudly() {
-    let yaml = r#"
-name: raw-typo
-steps:
-  - id: boom
-    action: template.render
-    params:
-      template: "{{ no_such_var }}"
+    let yaml = r#"{
+  "name": "raw-typo",
+  "steps": [
+    {
+      "id": "boom",
+      "action": "template.render",
+      "params": {
+        "template": "{{ no_such_var }}"
+      }
+    }
+  ]
+}
 "#;
     let err = tokio::runtime::Runtime::new()
         .unwrap()
@@ -126,18 +154,26 @@ steps:
 
 #[tokio::test]
 async fn failed_step_output_renders_as_none() {
-    let yaml = r#"
-name: raw-null
-steps:
-  - id: missing
-    action: file.read
-    on_error: continue
-    params:
-      path: "corex-raw-params-absent.txt"
-  - id: shown
-    action: template.render
-    params:
-      template: "plain={{ step.missing }}|lax={{ step.missing | default('none', true) }}|kept={{ step.missing | default('none') }}"
+    let yaml = r#"{
+  "name": "raw-null",
+  "steps": [
+    {
+      "id": "missing",
+      "action": "file.read",
+      "on_error": "continue",
+      "params": {
+        "path": "corex-raw-params-absent.txt"
+      }
+    },
+    {
+      "id": "shown",
+      "action": "template.render",
+      "params": {
+        "template": "plain={{ step.missing }}|lax={{ step.missing | default('none', true) }}|kept={{ step.missing | default('none') }}"
+      }
+    }
+  ]
+}
 "#;
     let value = render(yaml, ctx_with(&[])).await.expect("execute");
     // on_error: continue 写的是 null（已定义），default 默认只兜未定义。
@@ -150,13 +186,18 @@ steps:
 
 #[tokio::test]
 async fn objects_render_as_json() {
-    let yaml = r#"
-name: raw-object
-steps:
-  - id: out
-    action: template.render
-    params:
-      template: "meta={{ variables.meta }}"
+    let yaml = r#"{
+  "name": "raw-object",
+  "steps": [
+    {
+      "id": "out",
+      "action": "template.render",
+      "params": {
+        "template": "meta={{ variables.meta }}"
+      }
+    }
+  ]
+}
 "#;
     let mut ctx = ctx_with(&[]);
     ctx.variables.insert(
@@ -180,13 +221,18 @@ steps:
 
 #[tokio::test]
 async fn bytes_render_as_byte_count() {
-    let yaml = r#"
-name: raw-bytes
-steps:
-  - id: dumped
-    action: template.render
-    params:
-      template: "content={{ variables.content }}"
+    let yaml = r#"{
+  "name": "raw-bytes",
+  "steps": [
+    {
+      "id": "dumped",
+      "action": "template.render",
+      "params": {
+        "template": "content={{ variables.content }}"
+      }
+    }
+  ]
+}
 "#;
     let mut ctx = ctx_with(&[]);
     ctx.variables

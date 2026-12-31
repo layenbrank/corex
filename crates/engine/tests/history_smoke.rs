@@ -10,15 +10,20 @@ async fn records_success_to_jsonl() {
     let dir = tempfile::tempdir().unwrap();
     let hist = ExecutionHistory::under_data_dir(dir.path()).unwrap();
 
-    let yaml = r#"
-name: hist-smoke
-steps:
-  - id: greet
-    action: template.render
-    params:
-      template: "ok"
+    let yaml = r#"{
+  "name": "hist-smoke",
+  "steps": [
+    {
+      "id": "greet",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let mut registry = ActionRegistry::new();
     registry.register_builtins();
     let pipeline = Pipeline::new(Arc::new(registry)).with_history(Arc::new(hist.clone()));
@@ -40,14 +45,18 @@ async fn records_failure_to_jsonl() {
     let dir = tempfile::tempdir().unwrap();
     let hist = ExecutionHistory::under_data_dir(dir.path()).unwrap();
 
-    let yaml = r#"
-name: hist-fail
-steps:
-  - id: missing
-    action: does.not.exist
-    params: {}
+    let yaml = r#"{
+  "name": "hist-fail",
+  "steps": [
+    {
+      "id": "missing",
+      "action": "does.not.exist",
+      "params": {}
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let mut registry = ActionRegistry::new();
     registry.register_builtins();
     let pipeline = Pipeline::new(Arc::new(registry)).with_history(Arc::new(hist.clone()));

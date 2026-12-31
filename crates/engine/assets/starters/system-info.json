@@ -1,0 +1,24 @@
+{
+  "name": "system-info",
+  "bucket": "system",
+  "description": "采集系统信息并渲染成一行摘要",
+  "version": "1.0",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "scan",
+      "action": "scan.os",
+      "save_to": "os_info"
+    },
+    {
+      "id": "summary",
+      "action": "template.render",
+      "params": {
+        "template": "{{ os_info.OS }} {{ os_info.version }} · {{ os_info.CPU.brand }} ×{{ os_info.CPU.cores }} 核 · 内存 {{ os_info.memory.used }} / {{ os_info.memory.total }}"
+      },
+      "save_to": "summary"
+    }
+  ]
+}

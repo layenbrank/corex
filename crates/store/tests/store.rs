@@ -16,7 +16,7 @@ fn accept(_directive: &Directive) -> Result<(), String> {
 }
 
 fn parse(yaml: &str) -> Directive {
-    Directive::from_yaml_str(yaml).expect("测试用的 YAML 应当能解析")
+    Directive::from_json_str(yaml).expect("测试用的 JSON 应当能解析")
 }
 
 fn write(dir: &Path, name: &str, body: &str) {
@@ -26,12 +26,14 @@ fn write(dir: &Path, name: &str, body: &str) {
 #[test]
 fn stores_and_reads_back_a_directive() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    let definition = parse("name: demo\nsteps:\n  - id: a\n    action: file.read\n");
+    let definition = parse(
+        "{\n  \"name\": \"demo\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"file.read\"\n    }\n  ]\n}",
+    );
 
     let record = store.put("demo", &definition, None, None, true).unwrap();
     assert_eq!(record.name, "demo");
     assert_eq!(record.definition.steps.len(), 1);
-    assert!(record.yaml.contains("action: file.read"), "{}", record.yaml);
+    assert!(record.json.contains("file.read"), "{}", record.json);
 
     let metas = store.metas().unwrap();
     assert_eq!(metas.len(), 1);
@@ -44,7 +46,7 @@ fn stores_and_reads_back_a_directive() {
 #[test]
 fn the_key_wins_over_the_models_name() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    let definition = parse("name: inside-the-file\nsteps: []\n");
+    let definition = parse("{\n  \"name\": \"inside-the-file\",\n  \"steps\": []\n}");
 
     store.put("the-key", &definition, None, None, true).unwrap();
 
@@ -57,13 +59,13 @@ fn the_key_wins_over_the_models_name() {
 #[test]
 fn save_keeps_folder_and_source() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    let definition = parse("name: demo\nsteps: []\n");
+    let definition = parse("{\n  \"name\": \"demo\",\n  \"steps\": []\n}");
     store
         .put(
             "demo",
             &definition,
             Some("build"),
-            Some("/tmp/demo.yaml"),
+            Some("/tmp/demo.json"),
             true,
         )
         .unwrap();
@@ -71,13 +73,13 @@ fn save_keeps_folder_and_source() {
     store
         .save(
             "demo",
-            &parse("name: demo\ndescription: 改过了\nsteps: []\n"),
+            &parse(r#"{"name": "demo", "description": "改过了", "steps": []}"#),
         )
         .unwrap();
 
     let record = store.fetch("demo").unwrap();
     assert_eq!(record.folder.as_deref(), Some("build"));
-    assert_eq!(record.source.as_deref(), Some("/tmp/demo.yaml"));
+    assert_eq!(record.source.as_deref(), Some("/tmp/demo.json"));
     assert_eq!(record.definition.description, "改过了");
 }
 
@@ -85,7 +87,9 @@ fn save_keeps_folder_and_source() {
 #[test]
 fn rename_moves_the_row_instead_of_copying_it() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    store.save("old", &parse("name: old\nsteps: []\n")).unwrap();
+    store
+        .save("old", &parse("{\n  \"name\": \"old\",\n  \"steps\": []\n}"))
+        .unwrap();
 
     let renamed = store.rename("old", "new").unwrap();
     assert_eq!(renamed.definition.name, "new");
@@ -96,8 +100,12 @@ fn rename_moves_the_row_instead_of_copying_it() {
 #[test]
 fn rename_refuses_a_taken_name_and_a_missing_source() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    store.save("a", &parse("name: a\nsteps: []\n")).unwrap();
-    store.save("b", &parse("name: b\nsteps: []\n")).unwrap();
+    store
+        .save("a", &parse("{\n  \"name\": \"a\",\n  \"steps\": []\n}"))
+        .unwrap();
+    store
+        .save("b", &parse("{\n  \"name\": \"b\",\n  \"steps\": []\n}"))
+        .unwrap();
 
     let taken = store.rename("a", "b").unwrap_err();
     assert_eq!(taken.kind(), "conflict");
@@ -114,9 +122,9 @@ fn save_with_rename_carries_metadata() {
     store
         .put(
             "old",
-            &parse("name: old\nsteps: []\n"),
+            &parse("{\n  \"name\": \"old\",\n  \"steps\": []\n}"),
             Some("build"),
-            Some("/tmp/old.yaml"),
+            Some("/tmp/old.json"),
             true,
         )
         .unwrap();
@@ -125,12 +133,12 @@ fn save_with_rename_carries_metadata() {
         .save_with_rename(
             Some("old"),
             "new",
-            &parse("name: new\ndescription: 改过\nsteps: []\n"),
+            &parse(r#"{"name": "new", "description": "改过", "steps": []}"#),
         )
         .unwrap();
 
     assert_eq!(record.folder.as_deref(), Some("build"));
-    assert_eq!(record.source.as_deref(), Some("/tmp/old.yaml"));
+    assert_eq!(record.source.as_deref(), Some("/tmp/old.json"));
     assert_eq!(record.definition.description, "改过");
     assert!(store.find("old").unwrap().is_none());
     assert_eq!(store.count().unwrap(), 1);
@@ -139,7 +147,9 @@ fn save_with_rename_carries_metadata() {
 #[test]
 fn delete_reports_missing() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    store.save("a", &parse("name: a\nsteps: []\n")).unwrap();
+    store
+        .save("a", &parse("{\n  \"name\": \"a\",\n  \"steps\": []\n}"))
+        .unwrap();
 
     store.delete("a").unwrap();
     assert_eq!(store.count().unwrap(), 0);
@@ -153,7 +163,10 @@ fn broken_rows_still_appear_in_metas() {
     let path = database_path(dir.path());
     let store = DirectiveStore::open(&path).unwrap();
     store
-        .save("good", &parse("name: good\nsteps: []\n"))
+        .save(
+            "good",
+            &parse("{\n  \"name\": \"good\",\n  \"steps\": []\n}"),
+        )
         .unwrap();
 
     // 绕过 store 写一行坏 JSON：只有手改库 / 旧版写坏才会出现这种情况。
@@ -178,12 +191,12 @@ fn broken_rows_still_appear_in_metas() {
 fn imports_files_and_folders() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "top.yaml", "name: top\nsteps: []\n");
+    write(root, "top.json", "{\"name\":\"top\",\"steps\":[]}");
     fs::create_dir_all(root.join("build")).unwrap();
     write(
         &root.join("build"),
-        "intern.yaml",
-        "name: intern\nsteps: []\n",
+        "intern.json",
+        "{\"name\":\"intern\",\"steps\":[]}",
     );
 
     let store = DirectiveStore::open_in_memory().unwrap();
@@ -206,7 +219,7 @@ fn imports_files_and_folders() {
             .unwrap()
             .source
             .unwrap()
-            .ends_with("intern.yaml")
+            .ends_with("intern.json")
     );
 }
 
@@ -215,21 +228,21 @@ fn import_skips_existing_names_unless_overwrite() {
     let dir = tempfile::tempdir().unwrap();
     write(
         dir.path(),
-        "demo.yaml",
-        "name: demo\ndescription: 新的一份\nsteps: []\n",
+        "demo.json",
+        "{\"name\":\"demo\",\"description\":\"新的一份\",\"steps\":[]}",
     );
 
     let store = DirectiveStore::open_in_memory().unwrap();
     store
         .save(
             "demo",
-            &parse("name: demo\ndescription: 库里那份\nsteps: []\n"),
+            &parse("{\"name\":\"demo\",\"description\":\"库里那份\",\"steps\":[]}"),
         )
         .unwrap();
 
     let skipped = store
         .import_file(
-            &dir.path().join("demo.yaml"),
+            &dir.path().join("demo.json"),
             &ImportOptions::default(),
             &accept,
         )
@@ -245,7 +258,7 @@ fn import_skips_existing_names_unless_overwrite() {
         ..ImportOptions::default()
     };
     let updated = store
-        .import_file(&dir.path().join("demo.yaml"), &overwrite, &accept)
+        .import_file(&dir.path().join("demo.json"), &overwrite, &accept)
         .unwrap();
     assert_eq!(updated.status, ImportStatus::Updated);
     assert_eq!(
@@ -257,8 +270,12 @@ fn import_skips_existing_names_unless_overwrite() {
 #[test]
 fn import_reports_bad_yaml_and_bad_names() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "broken.yaml", "name: [\n");
-    write(dir.path(), "weird.yaml", "name: ../escape\nsteps: []\n");
+    write(dir.path(), "broken.json", "{");
+    write(
+        dir.path(),
+        "weird.json",
+        "{\"name\":\"../escape\",\"steps\":[]}",
+    );
 
     let store = DirectiveStore::open_in_memory().unwrap();
     let report = store
@@ -276,7 +293,7 @@ fn import_reports_bad_yaml_and_bad_names() {
 #[test]
 fn import_refuses_what_the_validator_rejects() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "demo.yaml", "name: demo\nsteps: []\n");
+    write(dir.path(), "demo.json", "{\"name\":\"demo\",\"steps\":[]}");
 
     let store = DirectiveStore::open_in_memory().unwrap();
     let reject = |_: &Directive| Err("动作未注册: nope.act".to_owned());
@@ -291,7 +308,7 @@ fn import_refuses_what_the_validator_rejects() {
 #[test]
 fn dry_run_touches_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "demo.yaml", "name: demo\nsteps: []\n");
+    write(dir.path(), "demo.json", "{\"name\":\"demo\",\"steps\":[]}");
 
     let store = DirectiveStore::open_in_memory().unwrap();
     let opts = ImportOptions {
@@ -310,14 +327,14 @@ fn legacy_import_happens_once() {
     let dir = tempfile::tempdir().unwrap();
     let legacy = dir.path().join("directives");
     fs::create_dir_all(&legacy).unwrap();
-    write(&legacy, "old.yaml", "name: old\nsteps: []\n");
+    write(&legacy, "old.json", "{\"name\":\"old\",\"steps\":[]}");
 
     let store = DirectiveStore::open(&database_path(dir.path())).unwrap();
     let first = store.import_legacy_dir(&legacy, &accept).unwrap().unwrap();
     assert_eq!(first.created(), 1);
 
     // 之后往旧目录再加文件也不会被自动捡起来（要显式 import）。
-    write(&legacy, "newer.yaml", "name: newer\nsteps: []\n");
+    write(&legacy, "newer.json", "{\"name\":\"newer\",\"steps\":[]}");
     assert!(store.import_legacy_dir(&legacy, &accept).unwrap().is_none());
     assert!(store.find("newer").unwrap().is_none());
 }
@@ -340,15 +357,15 @@ fn open_in_data_dir_bootstraps_both_steps() {
     let dir = tempfile::tempdir().unwrap();
     let legacy = dir.path().join("directives");
     fs::create_dir_all(&legacy).unwrap();
-    write(&legacy, "old.yaml", "name: old\nsteps: []\n");
+    write(&legacy, "old.json", "{\"name\":\"old\",\"steps\":[]}");
 
     let (store, report) =
         DirectiveStore::open_in_data_dir(dir.path(), Default::default(), &accept).unwrap();
 
-    assert_eq!(report.legacy.as_ref().unwrap().created(), 1);
-    // 有旧指令可导时就不播种了：那不是空库。
-    assert!(report.seeded.is_empty());
-    assert!(store.find("old").unwrap().is_some());
+    assert!(report.legacy.is_none());
+    // 旧目录不再自动导入；空库只播种起步指令。
+    assert!(!report.seeded.is_empty());
+    assert!(store.find("old").unwrap().is_none());
     assert!(database_path(dir.path()).is_file());
 }
 
@@ -458,7 +475,7 @@ fn two_handles_can_open_the_same_file() {
     let first = DirectiveStore::open(&path).unwrap();
     let second = DirectiveStore::open(&path).unwrap();
     first
-        .save("demo", &parse("name: demo\nsteps: []\n"))
+        .save("demo", &parse("{\"name\":\"demo\",\"steps\":[]}"))
         .unwrap();
 
     assert_eq!(second.fetch("demo").unwrap().definition.name, "demo");
@@ -472,14 +489,14 @@ fn export_round_trips_and_does_not_clobber_by_default() {
     store
         .save(
             "demo",
-            &parse("name: demo\ndescription: 带输入\ninputs:\n  - name: who\nsteps:\n  - id: a\n    action: file.read\n"),
+            &parse("{\"name\":\"demo\",\"description\":\"带输入\",\"inputs\":[{\"name\":\"who\"}],\"steps\":[{\"id\":\"a\",\"action\":\"file.read\"}]}"),
         )
         .unwrap();
 
     let out = tempfile::tempdir().unwrap();
     let written = store.export_dir(out.path(), false).unwrap();
     assert_eq!(written.len(), 1);
-    assert!(written[0].ends_with("demo.yaml"));
+    assert!(written[0].ends_with("demo.json"));
 
     // 第二次导出默认跳过已有文件（旧版的指令目录往往还在原地，不该被盖掉）。
     assert!(store.export_dir(out.path(), false).unwrap().is_empty());
@@ -499,14 +516,14 @@ fn export_round_trips_and_does_not_clobber_by_default() {
 #[test]
 fn hidden_directives_stay_out_of_default_metas() {
     let store = DirectiveStore::open_in_memory().unwrap();
-    let definition = parse("name: capture-screenshot\nsteps: []\n");
+    let definition = parse("{\"name\":\"capture-screenshot\",\"steps\":[]}");
     store
         .put("capture-screenshot", &definition, None, None, false)
         .unwrap();
     store
         .put(
             "user-demo",
-            &parse("name: user-demo\nsteps: []\n"),
+            &parse("{\"name\":\"user-demo\",\"steps\":[]}"),
             None,
             None,
             true,

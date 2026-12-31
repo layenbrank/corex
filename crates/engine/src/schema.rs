@@ -20,7 +20,7 @@ pub fn directive_schema_json() -> String {
     object.insert("title".into(), serde_json::json!("Corex Directive"));
     object.insert(
         "description".into(),
-        serde_json::json!("YAML directive document executed by corex-engine"),
+        serde_json::json!("JSON directive document executed by corex-engine"),
     );
     let mut json = serde_json::to_string_pretty(&schema.to_value()).expect("schema 必须可序列化");
     json.push('\n');

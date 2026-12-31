@@ -1,0 +1,37 @@
+{
+  "name": "shell-input-demo",
+  "description": "shell.run 的 input 参数（自动应答询问）",
+  "version": "1.1",
+  "inputs": [
+    {
+      "name": "answer",
+      "description": "应答内容",
+      "required": false,
+      "default": "corex"
+    }
+  ],
+  "permissions": {
+    "shell": true
+  },
+  "steps": [
+    {
+      "id": "ask",
+      "action": "shell.run",
+      "params": {
+        "host": "powershell",
+        "command": "$line = [Console]::In.ReadLine(); Write-Output \"answered: $line\"",
+        "input": "{{input.answer}}\n",
+        "wait": "sync"
+      },
+      "save_to": "out"
+    },
+    {
+      "id": "summary",
+      "action": "template.render",
+      "params": {
+        "template": "exit={{ out.exit_code }} stdout={{ out.stdout }}"
+      },
+      "save_to": "summary"
+    }
+  ]
+}

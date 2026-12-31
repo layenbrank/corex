@@ -45,8 +45,6 @@ disabled = []
 disabled_actions = []
 
 [directives]
-# 首次打开指令库时，把数据目录下 directives/ 里的 YAML 一次性导入（v12 → v13 迁移）
-auto_import = true
 # 库为空时写入起步指令
 seed = true
 

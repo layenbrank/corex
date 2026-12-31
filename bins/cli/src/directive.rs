@@ -201,7 +201,7 @@ fn show(name: &str, json: bool) -> Result<()> {
         outln!("{}", serde_json::to_string_pretty(&record.definition)?);
         return Ok(());
     }
-    outln!("{}", record.yaml);
+    outln!("{}", record.json);
     Ok(())
 }
 
@@ -213,7 +213,7 @@ fn edit(name: &str) -> Result<()> {
     let library = Library::open()?;
     let record = library.fetch(name)?;
     let path = edit_path(&record.name)?;
-    std::fs::write(&path, &record.yaml)
+    std::fs::write(&path, &record.json)
         .with_context(|| format!("无法写入临时文件 {}", path.display()))?;
 
     editor::edit_and_wait(&path)?;
@@ -224,7 +224,7 @@ fn edit(name: &str) -> Result<()> {
             path.display()
         )
     })?;
-    if text == record.yaml {
+    if text == record.json {
         let _ = std::fs::remove_file(&path);
         outln!("未修改 {}", record.name);
         return Ok(());
@@ -260,12 +260,12 @@ fn edit(name: &str) -> Result<()> {
 fn edit_path(name: &str) -> Result<PathBuf> {
     let dir = corex_ipc::data_dir()?.join("edit");
     std::fs::create_dir_all(&dir).with_context(|| format!("无法创建 {}", dir.display()))?;
-    Ok(dir.join(format!("{name}.yaml")))
+    Ok(dir.join(format!("{name}.json")))
 }
 
 /// 解析 + 过 `run` 走的那两道门；给 `edit` 用，所以错误只要一句能读的原因。
 fn checked(library: &Library, text: &str) -> Result<Directive, String> {
-    let directive = Directive::from_yaml_str(text).map_err(|error| error.to_string())?;
+    let directive = Directive::from_json_str(text).map_err(|error| error.to_string())?;
     library.admission()(&directive)?;
     Ok(directive)
 }
@@ -352,14 +352,14 @@ fn export(names: &[String], out: &Path, overwrite: bool) -> Result<()> {
         outln!("已导出 {} 条 → {}", written.len(), out.display());
         return Ok(());
     }
-    // 指名道姓时写到 `<out>/<名字>.yaml`，与整体导出的布局一致。
+    // 指名道姓时写到 `<out>/<名字>.json`，与整体导出的布局一致。
     std::fs::create_dir_all(out).with_context(|| format!("无法创建 {}", out.display()))?;
     for name in names {
-        let path = out.join(format!("{name}.yaml"));
+        let path = out.join(format!("{name}.json"));
         if path.exists() && !overwrite {
             bail!("已存在: {}（要覆盖加 --overwrite）", path.display());
         }
-        let yaml = library.export_yaml(name)?;
+        let yaml = library.export_json(name)?;
         std::fs::write(&path, yaml).with_context(|| format!("无法写入 {}", path.display()))?;
         outln!("✓ {}", path.display());
     }

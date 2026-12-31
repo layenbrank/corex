@@ -34,8 +34,18 @@ pub fn read(paths: &[PathBuf]) -> Result<ResolvedConfig, EngineError> {
         let file: ConfigFile = toml::from_str(&text)
             .map_err(|e| EngineError::Config(format!("{} 解析失败: {e}", path.display())))?;
 
+        let retired = file
+            .directives
+            .as_ref()
+            .is_some_and(|d| d.auto_import.is_some());
         let config = file.into_runtime();
-        let warnings = super::validate(&config);
+        let mut warnings = super::validate(&config);
+        if retired {
+            warnings.push(super::ConfigIssue {
+                key: "directives.auto_import",
+                message: "v15 已移除目录自动导入，该键被忽略，可从配置中删除".into(),
+            });
+        }
         return Ok(ResolvedConfig {
             config,
             source: Some(path.clone()),
@@ -61,9 +71,9 @@ struct ConfigFile {
     plugins: Option<PluginConfig>,
     #[serde(default)]
     history: Option<HistoryConfig>,
-    /// `[directives]`：指令库的启动开关（一次性迁移、空库播种）。
+    /// `[directives]`：指令库的启动开关（空库播种）。
     #[serde(default)]
-    directives: Option<DirectivesConfig>,
+    directives: Option<DirectivesSection>,
     #[serde(default)]
     daemon: Option<DaemonConfig>,
     #[serde(default)]
@@ -74,6 +84,18 @@ struct ConfigFile {
     runtime: Option<RuntimeSection>,
     #[serde(default)]
     update: Option<UpdateConfig>,
+}
+
+/// `[directives]` 原文。
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DirectivesSection {
+    /// v14 及更早的模板配置里写着这个键。升级后若直接拒绝，所有命令（含 `corex update`）
+    /// 都会失败，所以这里照收、忽略并告警。
+    #[serde(default)]
+    auto_import: Option<bool>,
+    #[serde(default)]
+    seed: Option<bool>,
 }
 
 /// `[runtime]`：直接长在 [`RuntimeConfig`] 上的那些开关。
@@ -108,7 +130,9 @@ impl ConfigFile {
             cfg.history = v;
         }
         if let Some(v) = self.directives {
-            cfg.directives = v;
+            cfg.directives = DirectivesConfig {
+                seed: v.seed.unwrap_or(cfg.directives.seed),
+            };
         }
         if let Some(v) = self.daemon {
             cfg.daemon = v;
@@ -159,5 +183,34 @@ impl ConfigFile {
             }
         }
         cfg
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_text(text: &str) -> Result<ResolvedConfig, EngineError> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("corex.toml");
+        std::fs::write(&path, text).expect("write config");
+        read(&[path])
+    }
+
+    #[test]
+    fn retired_auto_import_warns_instead_of_failing() {
+        let resolved = read_text("[directives]\nauto_import = true\nseed = false\n")
+            .expect("v14 配置应能读取");
+        assert!(!resolved.config.directives.seed);
+        assert_eq!(resolved.warnings.len(), 1);
+        assert_eq!(resolved.warnings[0].key, "directives.auto_import");
+    }
+
+    #[test]
+    fn directives_section_keeps_defaults_and_rejects_unknown_keys() {
+        let resolved = read_text("[directives]\n").expect("空章节合法");
+        assert!(resolved.config.directives.seed);
+        assert!(resolved.warnings.is_empty());
+        assert!(read_text("[directives]\nsede = false\n").is_err());
     }
 }

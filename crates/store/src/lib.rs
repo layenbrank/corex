@@ -8,7 +8,7 @@
 //!
 //! v13 把读写收成一处：[`DirectiveStore`] 打开 `<数据目录>/corex.db`，指令、执行日志、
 //! 上次执行时间都在里面，谁读谁写都只经过它。YAML 退到三个位置——
-//! [`DirectiveStore::import_file`] / [`DirectiveStore::export_yaml`] / `corex edit` 的编辑
+//! [`DirectiveStore::import_file`] / [`DirectiveStore::export_json`] / `corex edit` 的编辑
 //! 往返——它不再是真相，只是一份可读可写的表示。
 //!
 //! 这一层刻意**不认识动作注册表**：写进库的指令是否引用了已注册的动作、声明的权限够不够，

@@ -1,0 +1,84 @@
+{
+  "name": "http-extract-patch",
+  "description": "POST JSON、提取 echo 字段并用 regex 更新 initToken（演示用 httpbin）",
+  "version": "1.3",
+  "inputs": [
+    {
+      "name": "url",
+      "description": "POST 目标 URL",
+      "required": false,
+      "default": "https://httpbin.org/post"
+    },
+    {
+      "name": "username",
+      "description": "登录用户名（占位符，请替换为你的值）",
+      "required": false,
+      "default": "YOUR_USERNAME"
+    },
+    {
+      "name": "password",
+      "description": "用作 token 的密码字段（占位符）",
+      "required": false,
+      "default": "YOUR_PASSWORD"
+    },
+    {
+      "name": "target",
+      "description": "待更新 initToken 的 JS 文件",
+      "required": false,
+      "default": "{{env.TEMP}}/corex-request-demo.js"
+    }
+  ],
+  "permissions": {
+    "network": true,
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "seed",
+      "action": "file.write",
+      "params": {
+        "path": "{{input.target}}",
+        "mode": "overwrite",
+        "create_dirs": true,
+        "content": "// corex http-extract-patch demo\nconst initToken =\n  'PLACEHOLDER'\n"
+      }
+    },
+    {
+      "id": "login",
+      "action": "http.send",
+      "params": {
+        "url": "{{input.url}}",
+        "method": "POST",
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "json": {
+          "username": "{{input.username}}",
+          "password": "{{input.password}}"
+        },
+        "timeout_ms": 30000
+      },
+      "save_to": "raw"
+    },
+    {
+      "id": "parsed",
+      "action": "codec.json.parse",
+      "params": {
+        "text": "{{raw.body}}"
+      },
+      "save_to": "parsed"
+    },
+    {
+      "id": "patch_token",
+      "action": "file.write",
+      "params": {
+        "path": "{{input.target}}",
+        "mode": "regex",
+        "pattern": "(?s)const initToken\\s*=\\s*\\n\\s*'[^']*'",
+        "replacement": "const initToken =\n  '{{parsed.json.password}}'",
+        "backup": true
+      }
+    }
+  ]
+}

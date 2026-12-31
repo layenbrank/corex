@@ -105,7 +105,7 @@ impl DirectiveRunner {
         path: &Path,
         inputs: HashMap<String, Value>,
     ) -> Result<Value, EngineError> {
-        let directive = Directive::from_yaml_file(path)?;
+        let directive = Directive::from_json_file(path)?;
         self.run(&directive, inputs).await
     }
 
@@ -148,6 +148,7 @@ pub async fn run_directive_spec(
 }
 
 /// 同 [`run_directive_spec`]，可挂进度 Observer。
+#[allow(clippy::too_many_arguments)]
 pub async fn run_directive_spec_with_observer(
     store: Arc<dyn ActionStore>,
     runtime: RuntimeConfig,
@@ -180,6 +181,7 @@ pub async fn run_directive_spec_with_observer(
 }
 
 /// 守护触发：落盘进度后再跑。`kind` + 指令名对应 `<data>/<kind>/<name>/`。
+#[allow(clippy::too_many_arguments)]
 pub async fn run_supervised_directive(
     store: Arc<dyn ActionStore>,
     runtime: RuntimeConfig,
@@ -218,7 +220,7 @@ pub async fn run_supervised_directive(
 }
 
 /// 给触发器 supervisor 用的便捷包装。
-pub async fn run_directive_file(
+pub async fn run_directive_json(
     store: Arc<dyn ActionStore>,
     runtime: RuntimeConfig,
     data_dir: PathBuf,

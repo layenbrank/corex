@@ -908,7 +908,7 @@ struct DirectiveDocument {
     created_at_ms: u64,
     updated_at_ms: u64,
     /// 库序列化出来的规范 YAML。宿主**不要**把它当输入再拼一遍——写出去只有引擎一份。
-    yaml: String,
+    json: String,
     definition: Directive,
 }
 
@@ -921,7 +921,7 @@ impl DirectiveDocument {
             visible: record.visible,
             created_at_ms: record.created_at_ms,
             updated_at_ms: record.updated_at_ms,
-            yaml: record.yaml,
+            json: record.json,
             definition: record.definition,
         }
     }
@@ -1087,16 +1087,14 @@ fn validate_directive_reply(
     if let Err(e) = validate_allowed(&*state.registry, &directive) {
         return Err(from_action(&e).with_details(details_from_allowed(&e)));
     }
-    if strict {
-        if let Err(message) = validate_permissions(&*state.registry, &directive) {
-            return Err(
-                RpcError::invalid(message).with_details(vec![RpcErrorDetail {
-                    path: String::new(),
-                    code: "strict_permissions".into(),
-                    message: "strict permissions".into(),
-                }]),
-            );
-        }
+    if strict && let Err(message) = validate_permissions(&*state.registry, &directive) {
+        return Err(
+            RpcError::invalid(message).with_details(vec![RpcErrorDetail {
+                path: String::new(),
+                code: "strict_permissions".into(),
+                message: "strict permissions".into(),
+            }]),
+        );
     }
     as_data(&serde_json::json!({ "ok": true, "name": directive.name }))
 }
@@ -1217,7 +1215,7 @@ fn from_store(err: StoreError) -> RpcError {
 /// 认它，不再往库里找；没给就从库里按名字取。库里没有的名字由 [`from_engine`] 报 404。
 fn load_directive(state: &DaemonState, name: &str, path: Option<&str>) -> Result<Directive> {
     match path {
-        Some(p) => Ok(Directive::from_yaml_file(Path::new(p))?),
+        Some(p) => Ok(Directive::from_json_file(Path::new(p))?),
         None => Ok(state.source.load(name)?),
     }
 }
@@ -1540,23 +1538,31 @@ mod tests {
             registry.permissions_of("compression.compress")
         ));
 
-        let directive = Directive::from_yaml_str(
-            r#"
-name: resources
-steps:
-  - id: capture
-    action: capture.monitors
+        let directive = Directive::from_json_str(
+            r#"{
+  "name": "resources",
+  "steps": [
+    {
+      "id": "capture",
+      "action": "capture.monitors"
+    }
+  ]
+}
 "#,
         )
         .unwrap();
         assert!(directive_needs_interactive(&registry, &directive));
 
-        let directive = Directive::from_yaml_str(
-            r#"
-name: parallel-safe
-steps:
-  - id: compress
-    action: compression.compress
+        let directive = Directive::from_json_str(
+            r#"{
+  "name": "parallel-safe",
+  "steps": [
+    {
+      "id": "compress",
+      "action": "compression.compress"
+    }
+  ]
+}
 "#,
         )
         .unwrap();

@@ -1,47 +1,48 @@
-# Task Plan: Windows 中文输出乱码根因修复
+# Task Plan: Corex v14 → v15
 
 ## Goal
-定位并修复 Windows 上仍出现的中文乱码（尤其是「有些内容」），针对真正根因下手，而不是重复无效的控制台代码页补丁。
-
-## Next Step
-等待 PR 评审 / Windows 实机确认。
+SQLite-only 指令存储、高负载 UI 自动化稳定层、MCP 原生图像观察。
 
 ## Current Phase
-Phase 3
+收尾验证
 
 ## Phases
 
-### Phase 1: 历史与根因调研
-- [x] 检索乱码/UTF-8/编码相关提交
-- [x] 对照 `use_utf8_console` / doctor / 文档
-- [x] 定位 `shell.run`/`exec.run` 的 `from_utf8_lossy` 管道解码
-- [x] 对照业界做法（lime-rs UTF-8→GBK、long-shell GetConsoleOutputCP）
+### Phase 1: SQLite-only 收敛
+- [x] Directive 解析改为 JSON
+- [x] 去掉 YAML 导入导出 / auto_import
+- [x] 示例与测试夹具迁 JSON
 - **Status:** complete
 
-### Phase 2: 实现针对性修复
-- [x] `process_launch`：UTF-8 优先，失败回退 OEM/ACP/GBK
-- [x] 实时回显改为解码后的 UTF-8
-- [x] `act-shell`/`act-exec` 拉上 `encoding_rs`
-- [x] cmd/powershell 宿主尽量发出 UTF-8
-- [x] 文档补充「子进程管道」场景
+### Phase 2: UI 与视觉稳定原语
+- [x] Stable + 遮挡、wait_idle、UIA 事件混合等待、快照 ref
+- [x] capture.wait_stable / wait_match / wait_change
+- [x] 记事本 / 微信示例去固定 ui.wait
 - **Status:** complete
 
-### Phase 3: 测试与提交
-- [x] 单元测试：GBK / UTF-8 / partial / code page
-- [x] `cargo test -p corex-registry process_launch`
-- [x] 提交、推送、开 PR（#4）
+### Phase 3: expect + 条件 retry + ui_profile 倍率
+- [x] Step.expect / 条件 retry / PermissionDenied 不可吞
+- [x] ui_profile 超时倍率 + 单调时钟
 - **Status:** complete
 
-## Decisions Made
-| Decision | Rationale |
-|----------|-----------|
-| 不重做 SetConsoleOutputCP 为主修 | 6453571 已做；「有些内容」仍乱来自管道子进程 |
-| 修 process_launch 解码 | 中文 Windows OEM(CP936/GBK) + `from_utf8_lossy` |
-| UTF-8 优先再回退 OEM/GBK | 兼容已 UTF-8 的 pwsh / 系统 Beta UTF-8 |
-| 用 GetOEMCP 而非 GetConsoleOutputCP | 父进程已 65001 时 Console CP 会误导管道解码 |
-| 不引 codepage crate | 手写常见 CP→encoding_rs 映射 |
+### Phase 4: MCP 内联 ImageContent
+- [x] 缩放编码 + ImageContent
+- [x] 集成测试
+- **Status:** complete
 
-## Errors Encountered
-| Error | Attempt | Resolution |
-|-------|---------|------------|
-| cargo 1.83 不支持 edition2024 | 1 | rustup install / default 1.95.0 |
+## Crate 改动
+
+| Crate | 变更 |
+| ----- | ---- |
+| corex-store | 指令只读写 `corex.db`；导入导出 JSON；`definitionJson` 仍整份存文档 |
+| corex-engine | JSON 定义；`retry` 对象；`expect`；PermissionDenied 先拦；副作用动作不自动重试 |
+| corex-core | 快照 ref；`ui_profile.timeout_scale` |
+| corex-registry | click 稳定/遮挡、wait_idle、UIA 事件等待、capture.wait_* |
+| corex-ipc | 指令文档字段 `json` |
+| bins/cli, daemon | JSON / 库路径 |
+| bins/mcp | invoke 内联 ImageContent |
+
+## Schema
+- `corex.db` 表结构仍为 v3：`directives.definitionJson` 存整份 JSON，不拆列。
+- `schemas/directive.schema.json` 增加 `expect` 与 `RetrySpec`。
+- v13 / v14 的 `definitionJson` 已是 JSON，可直接读取。

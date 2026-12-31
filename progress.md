@@ -1,12 +1,14 @@
 # Progress Log
 
-## 2026-09-16 — Windows 中文乱码根因
+## 2026-12-30 — v15
 
 ### Done
-- 历史：`6453571` SetConsoleOutputCP、`4534a72` doctor —— 只修 CLI 直连控制台
-- 根因：`process_launch::pump_process_stream` 对管道 OEM/GBK 用 `from_utf8_lossy`，且实时回显写原始字节
-- 修复：UTF-8→OEM/GBK 回退解码；回显写 UTF-8；cmd `chcp 65001`；PS OutputEncoding；CLI 同时 SetConsoleCP
-- 单测：`process_launch` 13 通过；文档已补
+- Phase 1：YAML 指令链路移除，JSON + corex.db
+- Phase 2：稳定原语、快照 ref、视觉等待、示例改写
+- Phase 3：expect / 条件 retry / ui_profile 倍率；PermissionDenied 与副作用动作不重试
+- Phase 4：MCP ImageContent
+- 版本 15.0.0；现行文档切到 JSON
 
-### Next
-- 提交、推送、开 PR
+### Verification
+- `cargo test --workspace --offline --no-fail-fast`：exit 0
+- `expect_retry` 8 passed；`corex-mcp` 7 passed；记事本 smoke 通过

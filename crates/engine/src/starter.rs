@@ -19,17 +19,17 @@ use tracing::{debug, warn};
 const STARTERS: &[(&str, &str)] = &[
     (
         "dir-backup",
-        include_str!("../assets/starters/dir-backup.yaml"),
+        include_str!("../assets/starters/dir-backup.json"),
     ),
-    ("dir-tree", include_str!("../assets/starters/dir-tree.yaml")),
-    ("reminder", include_str!("../assets/starters/reminder.yaml")),
+    ("dir-tree", include_str!("../assets/starters/dir-tree.json")),
+    ("reminder", include_str!("../assets/starters/reminder.json")),
     (
         "system-info",
-        include_str!("../assets/starters/system-info.yaml"),
+        include_str!("../assets/starters/system-info.json"),
     ),
     (
         "text-fingerprint",
-        include_str!("../assets/starters/text-fingerprint.yaml"),
+        include_str!("../assets/starters/text-fingerprint.json"),
     ),
 ];
 
@@ -48,7 +48,7 @@ pub fn entries() -> &'static [(&'static str, &'static str)] {
 
 /// 往 `directory` 写入起步指令，返回写了几条。
 ///
-/// 目录里已经有 `*.yaml` / `*.yml`（大小写不敏感）就原样返回 0——那是用户的指令目录，
+/// 目录里已经有 `*.json` / `*.json`（大小写不敏感）就原样返回 0——那是用户的指令目录，
 /// 不是空房子。单个文件写失败只告警：起步指令不值得让调用方启动失败。
 pub fn seed(directory: &Path) -> std::io::Result<usize> {
     fs::create_dir_all(directory)?;
@@ -57,7 +57,7 @@ pub fn seed(directory: &Path) -> std::io::Result<usize> {
     }
     let mut written = 0;
     for (name, yaml) in STARTERS {
-        let path = directory.join(format!("{name}.yaml"));
+        let path = directory.join(format!("{name}.json"));
         match fs::write(&path, yaml) {
             Ok(()) => written += 1,
             Err(e) => warn!(path = %path.display(), error = %e, "起步指令写入失败"),
@@ -75,7 +75,7 @@ fn has_directive(directory: &Path) -> std::io::Result<bool> {
             .extension()
             .and_then(|e| e.to_str())
             .map(|e| e.to_ascii_lowercase());
-        if matches!(extension.as_deref(), Some("yaml") | Some("yml")) {
+        if matches!(extension.as_deref(), Some("json")) {
             return Ok(true);
         }
     }
@@ -91,7 +91,7 @@ mod tests {
         let mut found: Vec<PathBuf> = fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("yaml"))
+            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json"))
             .collect();
         found.sort();
         found
@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(written, STARTERS.len());
         assert_eq!(yaml_files(dir.path()).len(), STARTERS.len());
         for (name, yaml) in STARTERS {
-            let path = dir.path().join(format!("{name}.yaml"));
+            let path = dir.path().join(format!("{name}.json"));
             assert_eq!(&fs::read_to_string(&path).unwrap(), yaml);
         }
     }
@@ -113,14 +113,14 @@ mod tests {
     #[test]
     fn keeps_directory_with_directives() {
         let dir = tempfile::tempdir().unwrap();
-        let mine = dir.path().join("mine.yaml");
-        fs::write(&mine, "name: mine\nsteps: []\n").unwrap();
+        let mine = dir.path().join("mine.json");
+        fs::write(&mine, "{\n  \"name\": \"mine\",\n  \"steps\": []\n}").unwrap();
 
         assert_eq!(seed(dir.path()).unwrap(), 0);
         assert_eq!(yaml_files(dir.path()), vec![mine.clone()]);
         assert_eq!(
             fs::read_to_string(&mine).unwrap(),
-            "name: mine\nsteps: []\n"
+            "{\n  \"name\": \"mine\",\n  \"steps\": []\n}"
         );
     }
 
@@ -129,10 +129,10 @@ mod tests {
     fn removed_starters_stay_removed() {
         let dir = tempfile::tempdir().unwrap();
         assert!(seed(dir.path()).unwrap() > 0);
-        fs::remove_file(dir.path().join("dir-tree.yaml")).unwrap();
+        fs::remove_file(dir.path().join("dir-tree.json")).unwrap();
 
         assert_eq!(seed(dir.path()).unwrap(), 0);
-        assert!(!dir.path().join("dir-tree.yaml").exists());
+        assert!(!dir.path().join("dir-tree.json").exists());
     }
 
     /// README、编辑器备份之类的杂物不算「已经放过东西」，空目录该播种还是播种。
@@ -140,7 +140,7 @@ mod tests {
     fn other_files_do_not_block_seeding() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("README.md"), "笔记").unwrap();
-        fs::write(dir.path().join("hello.yaml.bak"), "x").unwrap();
+        fs::write(dir.path().join("hello.json.bak"), "x").unwrap();
 
         assert_eq!(seed(dir.path()).unwrap(), STARTERS.len());
     }
@@ -149,7 +149,7 @@ mod tests {
     fn names_match_files() {
         let dir = tempfile::tempdir().unwrap();
         seed(dir.path()).unwrap();
-        let mut expected: Vec<String> = names().iter().map(|n| format!("{n}.yaml")).collect();
+        let mut expected: Vec<String> = names().iter().map(|n| format!("{n}.json")).collect();
         expected.sort();
         let actual: Vec<String> = yaml_files(dir.path())
             .iter()

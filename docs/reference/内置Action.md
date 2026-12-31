@@ -14,7 +14,7 @@
 
 工作区中 `windows` 为 `optional` + `default-features = false`；仅已启用的门控会编译对应 API。
 
-通过 Directive YAML（`action: <id>`）或 IPC `{"type":"invoke","action":"<id>","params":{...}}` 调用。
+通过 Directive JSON（`"action": "<id>"`）或 IPC `{"type":"invoke","action":"<id>","params":{...}}` 调用。
 
 参数类型、默认值与要声明的权限以**机器可读目录**为准：`corex actions --json`，宿主侧走 IPC
 `list_actions`（两者由 `corex_registry::catalog` 同一份实现产出）。本表是给人读的散文版，
@@ -89,16 +89,20 @@
 | `capture.crop`                        | `act-capture`     | `from`、`to`、`x`、`y`、`width`、`height`                                                                                                                                                      | 裁剪图像                                                                                        |
 | `capture.monitors`                    | `act-capture`     | —                                                                                                                                                                                              | 列出显示器（Windows 后端）                                                                      |
 | `capture.find`                        | `act-capture`     | `haystack`、`needle`；`threshold?`、`step?`、区域                                                                                                                                              | 模板匹配找图（逐行上报扫描进度）                                                                |
+| `capture.wait_stable`                 | `act-capture`     | `max_timeout_ms`；`scope_hwnd?`、ROI、`interval_ms?`、`threshold?`、`stable_frames?`                                                                                                            | 局部画面连续稳定后放行                                                                          |
+| `capture.wait_match`                  | `act-capture`     | `needle`、`max_timeout_ms`；`state?` (`present` \| `absent`)、`threshold?`、ROI                                                                                                                 | 轮询模板出现或消失                                                                              |
+| `capture.wait_change`                 | `act-capture`     | `max_timeout_ms`；`scope_hwnd?`、ROI、`interval_ms?`、`threshold?`                                                                                                                              | 局部画面相对首帧发生变化后放行                                                                  |
 | `ui.window.list`                      | `act-ui`          | —                                                                                                                                                                                              | 列出顶层窗口（`hwnd`/`title`/`class`/`pid`）                                                    |
 | `ui.window.desktop`                   | `act-ui`          | —                                                                                                                                                                                              | 桌面图标 ListItem                                                                               |
 | `ui.window.focus`                     | `act-ui`          | `title_contains?`、`hwnd?`、`prefer_largest?`、`class_name?`                                                                                                                                   | 聚焦窗口；更新 ui_session 作用域                                                                |
 | `ui.window.find`                      | `act-ui`          | 同 focus                                                                                                                                                                                       | 查找顶层窗口                                                                                    |
 | `ui.window.wait`                      | `act-ui`          | `title_contains?`、`timeout_ms`、`prefer_largest?`                                                                                                                                             | 等待窗口出现                                                                                    |
-| `ui.element.list`                     | `act-ui`          | `hwnd?`、`title_contains?`、`depth?`、`limit?`                                                                                                                                                 | 列出子元素（UIA）                                                                               |
+| `ui.window.wait_idle`                 | `act-ui`          | `max_timeout_ms`；`title_contains?`、`hwnd?`、`cpu_threshold?`                                                                                                                                 | 等待输入空闲且进程 CPU 低于阈值                                                                 |
+| `ui.element.list`                     | `act-ui`          | `hwnd?`、`title_contains?`、`depth?`、`limit?`、`compact?`                                                                                                                                     | 列出子元素并分配快照 `ref`                                                                      |
 | `ui.element.find`                     | `act-ui`          | `name?`、`name_contains?`、`automation_id?`、`control_type?`、`selectors?`                                                                                                                     | 查找应用内元素                                                                                  |
 | `ui.element.get` / `set`              | `act-ui`          | 同 find；`set` 需 `value`                                                                                                                                                                      | ValuePattern 读写                                                                               |
 | `ui.element.exists`                   | `act-ui`          | 同 find                                                                                                                                                                                        | 探测 `{ found, element? }`                                                                      |
-| `ui.element.click`                    | `act-ui`          | 同 find + `safe?`（默认 true）                                                                                                                                                                 | 点击元素（safe 时等待可用）                                                                     |
+| `ui.element.click`                    | `act-ui`          | 同 find + `ref?` + `safe?`（默认 true）                                                                                                                                                        | 点击元素（safe 时等可用、布局稳定且点击点未被遮挡）                                             |
 | `ui.element.wait`                     | `act-ui`          | 同 find + `state?`、`timeout_ms`、`poll_interval_ms?`                                                                                                                                          | 等待 `present` / `absent` / `enabled`                                                           |
 | `ui.element.point`                    | `act-ui`          | `x`、`y`                                                                                                                                                                                       | 屏幕坐标命中元素                                                                                |
 | `ui.element.inspect`                  | `act-ui`          | `scope_hwnd?`                                                                                                                                                                                  | 交互式 Inspect                                                                                  |
@@ -141,7 +145,7 @@
 
 #### `shell.run`
 
-- 示例：[`examples/actions/shell.run.yaml`](../../examples/actions/shell.run.yaml) · [`shell-host-demo.yaml`](../../examples/directives/shell-host-demo.yaml) · [`shell-input-demo.yaml`](../../examples/directives/shell-input-demo.yaml)
+- 示例：[`examples/actions/shell.run.json`](../../examples/actions/shell.run.json) · [`shell-host-demo.json`](../../examples/directives/shell-host-demo.json) · [`shell-input-demo.json`](../../examples/directives/shell-input-demo.json)
 
 ```yaml
 - id: run
@@ -175,7 +179,7 @@ IPC: `{"type":"invoke","action":"shell.run","params":{"command":"echo","args":["
 
 #### `exec.run`
 
-- 示例：[`examples/actions/exec.run.yaml`](../../examples/actions/exec.run.yaml) · [`exec-run-demo.yaml`](../../examples/directives/exec-run-demo.yaml)
+- 示例：[`examples/actions/exec.run.json`](../../examples/actions/exec.run.json) · [`exec-run-demo.json`](../../examples/directives/exec-run-demo.json)
 
 ```yaml
 - id: seed
@@ -199,7 +203,7 @@ IPC: `{"type":"invoke","action":"exec.run","params":{"script":"C:/Temp/demo.ps1"
 
 #### `bootstrap.env` / `bootstrap.inspect` / `bootstrap.force` (**Win**)
 
-- 示例：[`examples/actions/bootstrap.inspect.yaml`](../../examples/actions/bootstrap.inspect.yaml) · [`bootstrap-demo.yaml`](../../examples/directives/bootstrap-demo.yaml)
+- 示例：[`examples/actions/bootstrap.inspect.json`](../../examples/actions/bootstrap.inspect.json) · [`bootstrap-demo.json`](../../examples/directives/bootstrap-demo.json)
 
 ```yaml
 - id: inspect
@@ -212,7 +216,7 @@ IPC: `{"type":"invoke","action":"bootstrap.inspect","params":{}}`
 
 #### `scan.os`
 
-- 示例：[`examples/actions/scan.os.yaml`](../../examples/actions/scan.os.yaml) · [`scan-env-demo.yaml`](../../examples/directives/scan-env-demo.yaml)
+- 示例：[`examples/actions/scan.os.json`](../../examples/actions/scan.os.json) · [`scan-env-demo.json`](../../examples/directives/scan-env-demo.json)
 
 ```yaml
 - id: scan
@@ -225,7 +229,7 @@ IPC: `{"type":"invoke","action":"scan.os","params":{}}`
 
 #### `cron.schedule` (**cron sup**)
 
-- 示例：[`examples/actions/cron.schedule.yaml`](../../examples/actions/cron.schedule.yaml) · [`cron-schedule-demo.yaml`](../../examples/directives/cron-schedule-demo.yaml)
+- 示例：[`examples/actions/cron.schedule.json`](../../examples/actions/cron.schedule.json) · [`cron-schedule-demo.json`](../../examples/directives/cron-schedule-demo.json)
 
 ```yaml
 - id: reg
@@ -243,7 +247,7 @@ IPC: `{"type":"invoke","action":"cron.schedule","params":{"expr":"0 0 12 * * *",
 
 #### `http.send`
 
-- 示例：[`examples/actions/http.send.yaml`](../../examples/actions/http.send.yaml) · [`http-post-json.yaml`](../../examples/directives/http-post-json.yaml) · [`html-crawl.yaml`](../../examples/directives/html-crawl.yaml)
+- 示例：[`examples/actions/http.send.json`](../../examples/actions/http.send.json) · [`http-post-json.json`](../../examples/directives/http-post-json.json) · [`html-crawl.json`](../../examples/directives/html-crawl.json)
 - 进度：响应体逐块读取，`Content-Length` 作分母；分块传输（或压缩后）没有总量时只报已下载字节。
 - 上传大文件用 `multipart`：字段值为标量就是文本字段，值里带 `path` 就是文件部件，
   可再给 `offset`/`length` 只发这一段字节（分片上传因此不必先落盘切片）。
@@ -294,7 +298,7 @@ IPC: `{"type":"invoke","action":"http.send","params":{"url":"https://httpbin.org
 
 #### `template.render`
 
-- 示例：[`examples/actions/template.render.yaml`](../../examples/actions/template.render.yaml) · [`hello.yaml`](../../examples/directives/hello.yaml)
+- 示例：[`examples/actions/template.render.json`](../../examples/actions/template.render.json) · [`hello.json`](../../examples/directives/hello.json)
 
 ```yaml
 - id: tpl
@@ -305,7 +309,7 @@ IPC: `{"type":"invoke","action":"http.send","params":{"url":"https://httpbin.org
   save_to: message
 ```
 
-**参数不经过[占位符解析器](指令YAML.md#占位符解析器)**：`template` 与 `context` 原样交给
+**参数不经过[占位符解析器](指令JSON.md#占位符解析器)**：`template` 与 `context` 原样交给
 MiniJinja，所以过滤器、`{% if %}` / `{% for %}`、`is defined` 都是完整可用的。
 
 ```yaml
@@ -346,7 +350,7 @@ IPC: `{"type":"invoke","action":"template.render","params":{"template":"Hi","con
 
 #### `file.read` / `file.write` / `file.update` / `file.copy` / `file.remove`
 
-- 示例：[`file.write.yaml`](../../examples/actions/file.write.yaml) · [`file.update.yaml`](../../examples/actions/file.update.yaml) · [`file.copy.yaml`](../../examples/actions/file.copy.yaml) · [`file.remove.yaml`](../../examples/actions/file.remove.yaml) · [`file-ops-demo.yaml`](../../examples/directives/file-ops-demo.yaml) · [`file-write-modes.yaml`](../../examples/directives/file-write-modes.yaml)
+- 示例：[`file.write.json`](../../examples/actions/file.write.json) · [`file.update.json`](../../examples/actions/file.update.json) · [`file.copy.json`](../../examples/actions/file.copy.json) · [`file.remove.json`](../../examples/actions/file.remove.json) · [`file-ops-demo.json`](../../examples/directives/file-ops-demo.json) · [`file-write-modes.json`](../../examples/directives/file-write-modes.json)
 
 ```yaml
 - id: write
@@ -383,8 +387,8 @@ IPC: `{"type":"invoke","action":"template.render","params":{"template":"Hi","con
 - id: copy
   action: file.copy
   params:
-    from: './examples/directives/hello.yaml'
-    to: '{{env.TEMP}}/hello-copy.yaml'
+    from: './examples/directives/hello.json'
+    to: '{{env.TEMP}}/hello-copy.json'
 ```
 
 IPC: `{"type":"invoke","action":"file.copy","params":{"from":"a.txt","to":"b.txt"}}`
@@ -424,7 +428,7 @@ IPC 往返后 `Bytes` 会变成整数数组，`content` 同样认得，所以这
 
 #### `dir.write` / `dir.read` / `dir.update` / `dir.remove`
 
-- 示例：[`dir.write.yaml`](../../examples/actions/dir.write.yaml) · [`dir.read.yaml`](../../examples/actions/dir.read.yaml) · [`dir-ops-demo.yaml`](../../examples/directives/dir-ops-demo.yaml)
+- 示例：[`dir.write.json`](../../examples/actions/dir.write.json) · [`dir.read.json`](../../examples/actions/dir.read.json) · [`dir-ops-demo.json`](../../examples/directives/dir-ops-demo.json)
 
 ```yaml
 - id: list
@@ -438,7 +442,7 @@ IPC: `{"type":"invoke","action":"dir.read","params":{"path":".","mode":"tree"}}`
 
 #### `copy.run`
 
-- 示例：[`examples/actions/copy.run.yaml`](../../examples/actions/copy.run.yaml) · [`copy-demo.yaml`](../../examples/directives/copy-demo.yaml)
+- 示例：[`examples/actions/copy.run.json`](../../examples/actions/copy.run.json) · [`copy-demo.json`](../../examples/directives/copy-demo.json)
 - 进度：先量一遍目录树，再逐文件拷，进度报在**整棵树的字节量**上；被过滤掉的文件不计入分母。
 
 ```yaml
@@ -453,7 +457,7 @@ IPC: `{"type":"invoke","action":"dir.read","params":{"path":".","mode":"tree"}}`
 
 #### `scrub.run`
 
-- 示例：[`examples/actions/scrub.run.yaml`](../../examples/actions/scrub.run.yaml) · [`scrub-demo.yaml`](../../examples/directives/scrub-demo.yaml)
+- 示例：[`examples/actions/scrub.run.json`](../../examples/actions/scrub.run.json) · [`scrub-demo.json`](../../examples/directives/scrub-demo.json)
 
 ```yaml
 - id: scrub
@@ -466,7 +470,7 @@ IPC: `{"type":"invoke","action":"dir.read","params":{"path":".","mode":"tree"}}`
 
 #### `shade.convert`
 
-- 示例：[`examples/actions/shade.convert.yaml`](../../examples/actions/shade.convert.yaml) · [`shade-demo.yaml`](../../examples/directives/shade-demo.yaml)
+- 示例：[`examples/actions/shade.convert.json`](../../examples/actions/shade.convert.json) · [`shade-demo.json`](../../examples/directives/shade-demo.json)
 
 ```yaml
 - id: convert
@@ -480,13 +484,13 @@ IPC: `{"type":"invoke","action":"dir.read","params":{"path":".","mode":"tree"}}`
 
 #### `compression.compress` / `compression.decompress`
 
-- 示例：[`examples/actions/compression.compress.yaml`](../../examples/actions/compression.compress.yaml) · [`compression-demo.yaml`](../../examples/directives/compression-demo.yaml)
+- 示例：[`examples/actions/compression.compress.json`](../../examples/actions/compression.compress.json) · [`compression-demo.json`](../../examples/directives/compression-demo.json)
 
 ```yaml
 - id: zip
   action: compression.compress
   params:
-    from: './examples/directives/hello.yaml'
+    from: './examples/directives/hello.json'
     to: '{{env.TEMP}}/demo.zip'
     format: zip
     level: 6
@@ -498,7 +502,7 @@ IPC: `{"type":"invoke","action":"compression.compress","params":{"from":"dir","t
 
 #### `generate.uuid` / `generate.cvid` / `generate.timestamp`
 
-- 示例：[`examples/actions/generate.uuid.yaml`](../../examples/actions/generate.uuid.yaml) · [`generate-demo.yaml`](../../examples/directives/generate-demo.yaml)
+- 示例：[`examples/actions/generate.uuid.json`](../../examples/actions/generate.uuid.json) · [`generate-demo.json`](../../examples/directives/generate-demo.json)
 
 ```yaml
 - id: uuids
@@ -509,7 +513,7 @@ IPC: `{"type":"invoke","action":"compression.compress","params":{"from":"dir","t
 
 #### `generate.path`
 
-- 示例：[`examples/actions/generate.path.yaml`](../../examples/actions/generate.path.yaml) · [`generate-path-demo.yaml`](../../examples/directives/generate-path-demo.yaml)
+- 示例：[`examples/actions/generate.path.json`](../../examples/actions/generate.path.json) · [`generate-path-demo.json`](../../examples/directives/generate-path-demo.json)
 
 ```yaml
 - id: paths
@@ -518,12 +522,12 @@ IPC: `{"type":"invoke","action":"compression.compress","params":{"from":"dir","t
     from: './examples/directives'
     to: '{{env.TEMP}}/paths.txt'
     transform: '{{path}}'
-    includes: ['*.yaml']
+    includes: ['*.json']
 ```
 
 #### `codec.base64.encode` / `decode` / `codec.hash.md5` / `codec.json.parse`
 
-- 示例：[`examples/actions/codec.base64.encode.yaml`](../../examples/actions/codec.base64.encode.yaml) · [`codec-pipeline.yaml`](../../examples/directives/codec-pipeline.yaml)
+- 示例：[`examples/actions/codec.base64.encode.json`](../../examples/actions/codec.base64.encode.json) · [`codec-pipeline.json`](../../examples/directives/codec-pipeline.json)
 
 ```yaml
 - id: b64
@@ -547,7 +551,7 @@ IPC: `{"type":"invoke","action":"codec.json.parse","params":{"text":"{\"a\":1}"}
 
 #### `codec.url.encode` / `codec.url.decode`
 
-- 示例：[`codec.url.encode.yaml`](../../examples/actions/codec.url.encode.yaml) · [`codec.url.decode.yaml`](../../examples/actions/codec.url.decode.yaml)
+- 示例：[`codec.url.encode.json`](../../examples/actions/codec.url.encode.json) · [`codec.url.decode.json`](../../examples/actions/codec.url.decode.json)
 - `mode: component`（默认，encodeURIComponent 语义）适合拼查询参数：`&`、`/` 都会被转义。
 - `mode: uri`（encodeURI 语义）保留 URL 结构（`; , / ? : @ & = + $ #`），适合编整条地址。
 - 解码时 `plus_as_space` 按 `application/x-www-form-urlencoded` 把 `+` 当空格（`%2B` 仍是加号）。
@@ -561,7 +565,7 @@ IPC: `{"type":"invoke","action":"codec.json.parse","params":{"text":"{\"a\":1}"}
 
 #### `generate.hash` / `generate.chunks`
 
-- 示例：[`upload-chunked.yaml`](../../examples/directives/upload-chunked.yaml)（分片上传的完整用法）
+- 示例：[`upload-chunked.json`](../../examples/directives/upload-chunked.json)（分片上传的完整用法）
 - `generate.hash`：`path`（可带 `offset`/`length`）或 `text` → `{ algorithm, algorithms, encoding, hex, hashes, size }`，
   流式读取，10 GB 的文件也只占一个缓冲区；`md5` 是 `codec.hash.md5` 的通用形式。
 - **`algorithm` 可以是数组**：整文件报 `sha256`、每片按服务端要求算 `md5` 是常见组合，
@@ -625,7 +629,7 @@ plan.chunks  [{index:0, offset:0, length:10485760}, {index:1, offset:10485760, �
 #### `html.select` / `html.links` / `html.text`
 
 - 功能门控 `act-html`（解析器 `scraper`，按 HTML5 规则补全畸形标签，容错与浏览器一致）
-- 示例：[`html.select.yaml`](../../examples/actions/html.select.yaml) · [`html.links.yaml`](../../examples/actions/html.links.yaml) · [`html.text.yaml`](../../examples/actions/html.text.yaml) · [`html-crawl.yaml`](../../examples/directives/html-crawl.yaml)
+- 示例：[`html.select.json`](../../examples/actions/html.select.json) · [`html.links.json`](../../examples/actions/html.links.json) · [`html.text.json`](../../examples/actions/html.text.json) · [`html-crawl.json`](../../examples/directives/html-crawl.json)
 - 三个动作都是纯字符串处理（`PermissionSet::NONE`）：输入是 HTML 文本，输出直接喂给下一个动作。
   `codec.json.parse` 管 JSON，它们是 HTML 的对位。
 
@@ -678,7 +682,7 @@ IPC: `{"type":"invoke","action":"html.select","params":{"html":"<h1>Hi</h1>","se
 
 #### `clipboard.get` / `clipboard.set`
 
-- 示例：[`examples/actions/clipboard.set.yaml`](../../examples/actions/clipboard.set.yaml) · [`clipboard-notify.yaml`](../../examples/directives/clipboard-notify.yaml)
+- 示例：[`examples/actions/clipboard.set.json`](../../examples/actions/clipboard.set.json) · [`clipboard-notify.json`](../../examples/directives/clipboard-notify.json)
 
 ```yaml
 - id: clip
@@ -688,7 +692,7 @@ IPC: `{"type":"invoke","action":"html.select","params":{"html":"<h1>Hi</h1>","se
 
 #### `notify.send`
 
-- 示例：[`examples/actions/notify.send.yaml`](../../examples/actions/notify.send.yaml)
+- 示例：[`examples/actions/notify.send.json`](../../examples/actions/notify.send.json)
 
 ```yaml
 - id: toast
@@ -698,7 +702,7 @@ IPC: `{"type":"invoke","action":"html.select","params":{"html":"<h1>Hi</h1>","se
 
 #### `keyring.get` / `keyring.set`
 
-- 示例：[`examples/actions/keyring.set.yaml`](../../examples/actions/keyring.set.yaml) · [`keyring-demo.yaml`](../../examples/directives/keyring-demo.yaml)
+- 示例：[`examples/actions/keyring.set.json`](../../examples/actions/keyring.set.json) · [`keyring-demo.json`](../../examples/directives/keyring-demo.json)
 
 ```yaml
 - id: store
@@ -715,7 +719,7 @@ IPC: `{"type":"invoke","action":"html.select","params":{"html":"<h1>Hi</h1>","se
 
 #### `capture.screenshot` / `capture.crop` / `capture.monitors` / `capture.ocr`
 
-- 示例：[`examples/actions/capture.screenshot.yaml`](../../examples/actions/capture.screenshot.yaml) · [`capture-demo.yaml`](../../examples/directives/capture-demo.yaml)
+- 示例：[`examples/actions/capture.screenshot.json`](../../examples/actions/capture.screenshot.json) · [`capture-demo.json`](../../examples/directives/capture-demo.json)
 - `capture.ocr` 是一次 WinRT 调用，中间没有可拆的块，因此它不上报分块进度（要看进度的是 `capture.find`）。
 
 ```yaml
@@ -731,7 +735,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
 
 ### UI 自动化（**Win**）
 
-全部 `ui.*` Action：[`ui-smoke-notepad.yaml`](../../examples/directives/ui-smoke-notepad.yaml)（13 个 Action） · 存根：[`ui.window.list.yaml`](../../examples/actions/ui.window.list.yaml)
+全部 `ui.*` Action：[`ui-smoke-notepad.json`](../../examples/directives/ui-smoke-notepad.json)（13 个 Action） · 存根：[`ui.window.list.json`](../../examples/actions/ui.window.list.json)
 
 ```yaml
 - id: wins
@@ -755,7 +759,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
 
 #### `morph.export` / `morph.merge` / `morph.split`
 
-- 示例：[`examples/actions/morph.export.yaml`](../../examples/actions/morph.export.yaml) · [`morph-demo.yaml`](../../examples/directives/morph-demo.yaml)
+- 示例：[`examples/actions/morph.export.json`](../../examples/actions/morph.export.json) · [`morph-demo.json`](../../examples/directives/morph-demo.json)
 - 进度：`export` 按字节（与 `file.copy` 同一条链路）；`merge` 按输入文件数、`split` 按输出分段数（条目）。
 
 ```yaml
@@ -770,7 +774,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
 
 依赖捆绑的 `pdfium.dll`（版本见 `assets/pdfium/VERSION`，构建助手 crate `pdfium/` 会拷到产物旁）。查找顺序：可执行文件目录 → `COREX_PDFIUM_DIR`。缺库时返回明确错误。
 
-- 示例：[`examples/actions/morph.meta.yaml`](../../examples/actions/morph.meta.yaml)
+- 示例：[`examples/actions/morph.meta.json`](../../examples/actions/morph.meta.json)
 
 ```yaml
 - id: meta
@@ -830,7 +834,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
 2. **`compression.*` + `7z`** — 格式可识别，但当前构建**未启用**；请使用 `zip` 或 `tar.gz`。
 3. **平台相关 Action** — `capture.*`（截图/显示器）、`bootstrap.*`（env/force）以及依赖 pdfium 的 `morph.meta` / `render` / `thumbnails` / `match` / `images` / `document` / `stack`，在原生后端 / DLL 不可用时会报错。
 4. **运行时禁用** — 配置中的 `[plugins].disabled` / `disabled_actions` 可在注册后隐藏 Action。
-5. **权限** — 当 Directive 声明任一权限标志时，未声明的类别会被拒绝（见 [directive-yaml.md](指令YAML.md)）。
+5. **权限** — 当 Directive 声明任一权限标志时，未声明的类别会被拒绝（见 [指令 JSON](指令JSON.md)）。
 
 ## WASM 插件
 
@@ -838,7 +842,7 @@ IPC: `{"type":"invoke","action":"capture.screenshot","params":{"to":"C:/Temp/sho
 
 ## 相关文档
 
-- [directive-yaml.md](指令YAML.md)
+- [指令 JSON](指令JSON.md)
 - [ui-automation.md](../topics/UI自动化.md)
 - [ipc-protocol.md](IPC协议.md)
 - [architecture.md](架构.md)

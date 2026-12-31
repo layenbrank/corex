@@ -47,6 +47,9 @@ const LEGACY_GATE: &[(&str, PermissionKind)] = &[
     ("capture.monitors", PermissionKind::Capture),
     ("capture.ocr", PermissionKind::Capture),
     ("capture.screenshot", PermissionKind::Capture),
+    ("capture.wait_change", PermissionKind::Capture),
+    ("capture.wait_match", PermissionKind::Capture),
+    ("capture.wait_stable", PermissionKind::Capture),
     ("capture.crop", PermissionKind::Filesystem),
 
     // UI.
@@ -78,6 +81,7 @@ const LEGACY_GATE: &[(&str, PermissionKind)] = &[
     ("ui.window.focus", PermissionKind::Ui),
     ("ui.window.list", PermissionKind::Ui),
     ("ui.window.wait", PermissionKind::Ui),
+    ("ui.window.wait_idle", PermissionKind::Ui),
 
     // 文件系统。
     ("codec.base64.decode", PermissionKind::Filesystem),
@@ -167,6 +171,11 @@ const DIFFERENCES: &[(&str, PermissionSet)] = &[
     ("capture.crop", PermissionSet::FILESYSTEM),
     ("capture.find", PermissionSet::FILESYSTEM),
     ("capture.ocr", PermissionSet::FILESYSTEM),
+    // 既截屏又读模板文件。
+    (
+        "capture.wait_match",
+        PermissionSet::CAPTURE.union(PermissionSet::FILESYSTEM),
+    ),
     // `format: image` 要从磁盘读图。这一条只是*多*了一个类别。
     (
         "clipboard.set",

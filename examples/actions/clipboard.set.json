@@ -1,0 +1,19 @@
+{
+  "name": "action-clipboard-set",
+  "description": "Action: clipboard.set",
+  "permissions": {
+    "clipboard": true,
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "clipboard.set",
+      "params": {
+        "format": "text",
+        "text": "corex clipboard demo"
+      },
+      "save_to": "result"
+    }
+  ]
+}

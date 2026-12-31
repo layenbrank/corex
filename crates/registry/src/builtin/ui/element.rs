@@ -28,6 +28,7 @@ impl_ui_action_ctx!(
         ParamSchema::new("title_contains", SchemaType::Str, false),
         ParamSchema::new("depth", SchemaType::Int, false).with_default(3),
         ParamSchema::new("limit", SchemaType::Int, false).with_default(50),
+        ParamSchema::new("compact", SchemaType::Bool, false).with_default(true),
     ],
     ui_elements_impl
 );
@@ -62,8 +63,10 @@ impl_ui_action_ctx!(
         ParamSchema::new("automation_id", SchemaType::Str, false),
         ParamSchema::new("control_type", SchemaType::Str, false),
         ParamSchema::new("selectors", SchemaType::Array, false),
+        ParamSchema::new("ref", SchemaType::Str, false),
         ParamSchema::new("timeout_ms", SchemaType::Int, false).with_default(3000),
         ParamSchema::new("safe", SchemaType::Bool, false).with_default(true),
+        ParamSchema::new("observe", SchemaType::Bool, false).with_default(false),
     ],
     ui_element_click_impl
 );
@@ -116,7 +119,9 @@ impl_ui_action_ctx!(
         ParamSchema::new("automation_id", SchemaType::Str, false),
         ParamSchema::new("control_type", SchemaType::Str, false),
         ParamSchema::new("selectors", SchemaType::Array, false),
+        ParamSchema::new("ref", SchemaType::Str, false),
         ParamSchema::new("timeout_ms", SchemaType::Int, false).with_default(3000),
+        ParamSchema::new("observe", SchemaType::Bool, false).with_default(false),
     ],
     ui_element_get_impl
 );
@@ -133,8 +138,10 @@ impl_ui_action_ctx!(
         ParamSchema::new("automation_id", SchemaType::Str, false),
         ParamSchema::new("control_type", SchemaType::Str, false),
         ParamSchema::new("selectors", SchemaType::Array, false),
+        ParamSchema::new("ref", SchemaType::Str, false),
         ParamSchema::new("value", SchemaType::Str, true),
         ParamSchema::new("timeout_ms", SchemaType::Int, false).with_default(3000),
+        ParamSchema::new("observe", SchemaType::Bool, false).with_default(false),
     ],
     ui_element_set_impl
 );

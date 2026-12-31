@@ -149,6 +149,26 @@ pub fn selector_chain_from_params(
     Ok(vec![sel])
 }
 
+/// `ref` 优先：从当前快照还原选择器；否则走普通 selector 链。
+pub fn selector_chain_or_ref(
+    map: &BTreeMap<String, Value>,
+    ctx: &ExecutionContext,
+    max_chain: usize,
+) -> Result<Vec<ElementSelector>, ActionError> {
+    if let Some(snap_ref) = map.get("ref").and_then(|v| v.as_str()) {
+        let target = ctx.ui_snapshot_ref(snap_ref)?;
+        return Ok(vec![ElementSelector {
+            name: target.name.clone(),
+            name_contains: None,
+            automation_id: target.automation_id.clone(),
+            control_type: target.control_type.clone(),
+            class: target.class.clone(),
+            depth: 12,
+        }]);
+    }
+    selector_chain_from_params(map, max_chain)
+}
+
 pub fn wait_state_from_params(map: &BTreeMap<String, Value>) -> Result<WaitState, ActionError> {
     match map.get("state").and_then(|v| v.as_str()) {
         None => Ok(WaitState::Present),
@@ -323,31 +343,31 @@ pub fn elements_flat_to_tree(elements: &[BTreeMap<String, Value>]) -> Value {
     }
 }
 
-/// 指令 `selectors:` 块的 YAML 片段。
-pub fn selector_chain_to_yaml(chain: &[ElementSelector]) -> String {
-    if chain.is_empty() {
-        return "selectors: []".into();
-    }
-    let mut lines = vec!["selectors:".into()];
-    for sel in chain {
-        lines.push("  -".into());
-        if let Some(aid) = &sel.automation_id {
-            lines.push(format!("      automation_id: {aid:?}"));
-        }
-        if let Some(n) = &sel.name {
-            lines.push(format!("      name: {n:?}"));
-        }
-        if let Some(n) = &sel.name_contains {
-            lines.push(format!("      name_contains: {n:?}"));
-        }
-        if let Some(ct) = &sel.control_type {
-            lines.push(format!("      control_type: {ct:?}"));
-        }
-        if let Some(c) = &sel.class {
-            lines.push(format!("      class: {c:?}"));
-        }
-    }
-    lines.join("\n")
+/// 指令 `selectors` 的 JSON 片段。
+pub fn selector_chain_to_json(chain: &[ElementSelector]) -> String {
+    let items: Vec<serde_json::Value> = chain
+        .iter()
+        .map(|sel| {
+            let mut obj = serde_json::Map::new();
+            if let Some(aid) = &sel.automation_id {
+                obj.insert("automation_id".into(), serde_json::json!(aid));
+            }
+            if let Some(n) = &sel.name {
+                obj.insert("name".into(), serde_json::json!(n));
+            }
+            if let Some(n) = &sel.name_contains {
+                obj.insert("name_contains".into(), serde_json::json!(n));
+            }
+            if let Some(ct) = &sel.control_type {
+                obj.insert("control_type".into(), serde_json::json!(ct));
+            }
+            if let Some(c) = &sel.class {
+                obj.insert("class".into(), serde_json::json!(c));
+            }
+            serde_json::Value::Object(obj)
+        })
+        .collect();
+    serde_json::json!({ "selectors": items }).to_string()
 }
 
 /// 该动作 id 是否被 `[plugins].disabled` 屏蔽（插件名或完整 id）。
@@ -515,5 +535,34 @@ mod tests {
         };
         assert!(probe_plugin_disabled(&plugins2, "ui.element.inspect"));
         assert!(!probe_plugin_disabled(&plugins2, "ui.element.point"));
+    }
+
+    #[test]
+    fn stale_ref_without_snapshot() {
+        let ctx = ExecutionContext::default();
+        let err = ctx.ui_snapshot_ref("e1").unwrap_err();
+        assert_eq!(err.ui_code(), Some("ui_stale_ref"));
+    }
+
+    #[test]
+    fn snapshot_ref_round_trip() {
+        let mut ctx = ExecutionContext::default();
+        let mut refs = std::collections::HashMap::new();
+        refs.insert(
+            "e1".into(),
+            corex_core::UiSnapTarget {
+                name: Some("OK".into()),
+                control_type: Some("button".into()),
+                ..Default::default()
+            },
+        );
+        let id = ctx.replace_ui_snapshot(refs);
+        assert_eq!(id, 1);
+        let map = BTreeMap::from([("ref".into(), Value::Str("e1".into()))]);
+        let chain = selector_chain_or_ref(&map, &ctx, 8).unwrap();
+        assert_eq!(chain[0].name.as_deref(), Some("OK"));
+        let stale = BTreeMap::from([("ref".into(), Value::Str("e9".into()))]);
+        let err = selector_chain_or_ref(&stale, &ctx, 8).unwrap_err();
+        assert_eq!(err.ui_code(), Some("ui_stale_ref"));
     }
 }

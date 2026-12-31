@@ -1,0 +1,18 @@
+{
+  "name": "action-file-copy",
+  "description": "Action: file.copy",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "file.copy",
+      "params": {
+        "from": "./examples/directives/hello.json",
+        "to": "{{env.TEMP}}/corex-file-copy.json"
+      },
+      "save_to": "result"
+    }
+  ]
+}

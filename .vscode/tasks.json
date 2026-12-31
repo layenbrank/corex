@@ -1,7 +1,7 @@
 {
   "tasks": [
     {
-      "args": ["--bin", "corex", "--", "run", "examples/directives/hello.yaml", "-i", "who=Corex"],
+      "args": ["--bin", "corex", "--", "run", "examples/directives/hello.json", "-i", "who=Corex"],
       "command": "run",
       "label": "Run Hello",
       "presentation": {
@@ -46,7 +46,7 @@
       "type": "cargo"
     },
     {
-      "args": ["--bin", "corex", "--", "validate", "examples/directives/hello.yaml", "--strict"],
+      "args": ["--bin", "corex", "--", "validate", "examples/directives/hello.json", "--strict"],
       "command": "run",
       "label": "Validate",
       "presentation": {

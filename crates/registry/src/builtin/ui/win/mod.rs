@@ -9,7 +9,7 @@
 
 pub(super) use crate::builtin::ui::kernel::{
     ElementSelector, WaitState, WindowQuery, poll_interval_ms, selector_chain_from_params,
-    wait_state_from_params, window_query_from_params,
+    selector_chain_or_ref, wait_state_from_params, window_query_from_params,
 };
 pub(super) use crate::builtin::util::{opt_bool, opt_i64, require_map, require_str};
 pub(super) use corex_core::{ActionError, ExecutionContext, Value};
@@ -33,6 +33,7 @@ pub(super) use windows::core::BOOL;
 mod desktop;
 mod element;
 mod input;
+mod wait;
 mod window;
 
 // 各个门面（`ui::window` / `ui::element` / `ui::input`）、`ui_probe` 与 `ui_inspect` 都以
@@ -47,5 +48,6 @@ pub(crate) use input::{
     ui_click_impl, ui_drag_impl, ui_key_impl, ui_scroll_impl, ui_type_impl, ui_wait_impl,
 };
 pub(crate) use window::{
-    ui_window_find_impl, ui_window_focus_impl, ui_window_wait_impl, ui_windows_impl,
+    ui_window_find_impl, ui_window_focus_impl, ui_window_wait_idle_impl, ui_window_wait_impl,
+    ui_windows_impl,
 };

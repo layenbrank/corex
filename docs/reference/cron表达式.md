@@ -26,7 +26,7 @@
 
 - Directive `triggers[].type: cron` 的 `expr`
 - Action `cron.schedule` 的 `expr`
-- 经 supervisor 解析占位符后的最终字符串（见 [指令 YAML · Triggers](./指令YAML.md#triggers)）
+- 经 supervisor 解析占位符后的最终字符串（见 [指令 JSON · Triggers](./指令JSON.md#triggers)）
 
 **不适用：**
 
@@ -421,7 +421,7 @@ triggers:
 
 | 资源 | 说明 |
 |------|------|
-| [指令 YAML · Triggers](./指令YAML.md#triggers) | `triggers.cron` 与 CLI |
+| [指令 JSON · Triggers](./指令JSON.md#triggers) | `triggers.cron` 与 CLI |
 | [架构 · Supervisor](./架构.md#supervisor-子系统cron--watch) | `CronEngine` |
 | [内置 Action · cron.schedule](./内置Action.md) | 命令式注册 |
 | [`expr.rs`](../../crates/engine/src/cron/expr.rs) / [`engine.rs`](../../crates/engine/src/cron/engine.rs) | 归一化与调度 |

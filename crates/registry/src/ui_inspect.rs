@@ -277,8 +277,8 @@ impl InspectUi {
             let ex = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             let style = WS_POPUP;
 
-            for i in 0..4 {
-                self.borders[i] = CreateWindowExW(
+            for border in &mut self.borders {
+                *border = CreateWindowExW(
                     ex,
                     windows::core::PCWSTR(classes.border.as_ptr()),
                     windows::core::PCWSTR::null(),

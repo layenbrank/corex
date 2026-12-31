@@ -1,0 +1,19 @@
+{
+  "name": "action-copy-run",
+  "description": "Action: copy.run",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "copy.run",
+      "params": {
+        "from": "./examples/directives/hello.json",
+        "to": "{{env.TEMP}}/corex-copy-run/hello.json",
+        "empty": false
+      },
+      "save_to": "result"
+    }
+  ]
+}

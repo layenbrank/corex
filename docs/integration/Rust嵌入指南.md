@@ -1,6 +1,6 @@
 # Rust 嵌入指南
 
-在 **同一 Rust 进程**内加载 Corex 引擎，执行 Directive YAML 或调用 Action。适用于定制 CLI、服务端、测试 harness。
+在 **同一 Rust 进程**内加载 Corex 引擎，执行 Directive JSON 或调用 Action。适用于定制 CLI、服务端、测试 harness。
 
 ---
 
@@ -28,7 +28,7 @@ corex-registry = { path = "../crates/registry", features = ["all-actions", "wasm
 
 ---
 
-## 2. 最小示例：执行 YAML
+## 2. 最小示例：执行 JSON
 
 ```rust
 use corex_core::{ExecutionContext, RuntimeConfig, Value};
@@ -40,7 +40,7 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. 加载指令
-    let directive = Directive::from_yaml_file("examples/directives/hello.yaml".as_ref())?;
+    let directive = Directive::from_json_file("examples/directives/hello.json".as_ref())?;
 
     // 2. 准备输入
     let mut input = HashMap::new();
@@ -103,7 +103,7 @@ reg.register_builtins();
 reg.register(Arc::new(EchoAction));
 ```
 
-在 YAML 中使用：`action: acme.echo`
+在 JSON 中使用：`"action": "acme.echo"`
 
 内置 Action 注册入口：`corex_registry::ActionRegistry::register_builtins()`
 
@@ -160,7 +160,7 @@ CLI 参考：`bins/cli/src/main.rs` 中 `cmd_run`。
 | `corex-core` | `Value`、`Action` / `ActionStore`、`ExecutionContext`、`ActionError`/`EngineError`、权限、`RuntimeConfig` |
 | `corex-engine` | `Directive`、`Pipeline`、解析器、控制流、`AuditEntry`、`HistorySink` / `DirectiveSource` |
 | `corex-registry` | 内置 Action、`register_builtins`、WASM host |
-| `corex-store` | 指令库（`corex.db`）：指令的 CRUD、YAML 导入导出、执行日志；`SqliteHistory` / `StoreDirectiveSource` |
+| `corex-store` | 指令库（`corex.db`）：指令的 CRUD、JSON 导入导出、执行日志；`SqliteHistory` / `StoreDirectiveSource` |
 | `corex-ipc` | Daemon 协议与传输（独立进程时用） |
 | `corex-plugin-sdk` | WASM 插件 WIT 契约 |
 
@@ -182,4 +182,4 @@ CLI 参考：`bins/cli/src/main.rs` 中 `cmd_run`。
 
 - [接入总览](./接入总览.md)
 - [IPC 接入指南](./IPC接入指南.md)
-- [directive-yaml.md](../reference/指令YAML.md)
+- [指令 JSON](../reference/指令JSON.md)

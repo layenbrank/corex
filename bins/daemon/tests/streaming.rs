@@ -385,22 +385,26 @@ async fn run_directive_streams_every_step() {
         &endpoint,
         dir.path(),
         "probe",
-        concat!(
-            "name: probe\n",
-            "permissions:\n",
-            "  filesystem: true\n",
-            "steps:\n",
-            "  - id: render\n",
-            "    action: template.render\n",
-            "    params:\n",
-            "      template: \"hi\"\n",
-            "    save_to: message\n",
-            "  - id: write\n",
-            "    action: file.write\n",
-            "    params:\n",
-            "      path: \"{{env.TEMP}}/corex-daemon-stream-probe.txt\"\n",
-            "      content: \"{{message}}\"\n",
-        ),
+        r#"{
+  "name": "probe",
+  "permissions": { "filesystem": true },
+  "steps": [
+    {
+      "id": "render",
+      "action": "template.render",
+      "params": { "template": "hi" },
+      "save_to": "message"
+    },
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{env.TEMP}}/corex-daemon-stream-probe.txt",
+        "content": "{{message}}"
+      }
+    }
+  ]
+}"#,
     )
     .await;
 
@@ -447,17 +451,20 @@ async fn run_directive_streams_shell_output() {
         &endpoint,
         dir.path(),
         "probe",
-        concat!(
-            "name: probe\n",
-            "permissions:\n",
-            "  shell: true\n",
-            "steps:\n",
-            "  - id: echo\n",
-            "    action: shell.run\n",
-            "    params:\n",
-            "      command: \"echo corex-step-output-probe\"\n",
-            "      host: cmd\n",
-        ),
+        r#"{
+  "name": "probe",
+  "permissions": { "shell": true },
+  "steps": [
+    {
+      "id": "echo",
+      "action": "shell.run",
+      "params": {
+        "command": "echo corex-step-output-probe",
+        "host": "cmd"
+      }
+    }
+  ]
+}"#,
     )
     .await;
 
@@ -515,14 +522,16 @@ async fn a_plain_request_stays_one_shot() {
         &endpoint,
         dir.path(),
         "probe",
-        concat!(
-            "name: probe\n",
-            "steps:\n",
-            "  - id: render\n",
-            "    action: template.render\n",
-            "    params:\n",
-            "      template: \"hi\"\n",
-        ),
+        r#"{
+  "name": "probe",
+  "steps": [
+    {
+      "id": "render",
+      "action": "template.render",
+      "params": { "template": "hi" }
+    }
+  ]
+}"#,
     )
     .await;
 

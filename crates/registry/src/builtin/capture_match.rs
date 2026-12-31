@@ -128,5 +128,39 @@ pub fn to_gray(img: image::DynamicImage) -> GrayImage {
     img.to_luma8()
 }
 
+/// 两帧灰度图的平均绝对像素差（0–255）。尺寸不同视为完全变化。
+pub fn mean_abs_diff(a: &GrayImage, b: &GrayImage) -> f64 {
+    if a.dimensions() != b.dimensions() {
+        return 255.0;
+    }
+    let n = a.pixels().len();
+    if n == 0 {
+        return 0.0;
+    }
+    let mut sum = 0u64;
+    for (pa, pb) in a.pixels().zip(b.pixels()) {
+        sum += pa.0[0].abs_diff(pb.0[0]) as u64;
+    }
+    sum as f64 / n as f64
+}
+
 #[allow(dead_code)]
 fn _use_luma(_: Luma<u8>) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identical_frames_have_zero_diff() {
+        let img = GrayImage::from_pixel(8, 8, Luma([40]));
+        assert_eq!(mean_abs_diff(&img, &img), 0.0);
+    }
+
+    #[test]
+    fn mismatched_size_is_max_diff() {
+        let a = GrayImage::from_pixel(4, 4, Luma([0]));
+        let b = GrayImage::from_pixel(5, 4, Luma([0]));
+        assert_eq!(mean_abs_diff(&a, &b), 255.0);
+    }
+}

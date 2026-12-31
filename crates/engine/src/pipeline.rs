@@ -3,12 +3,14 @@
 use crate::audit::{self, AuditEntry, ExecutionAudit};
 use crate::control_flow::evaluate_condition;
 use crate::definition::{
-    ActionStep, Directive, IfStep, OnError, ParallelStep, Permissions, RepeatStep, Step, StepsStep,
+    ActionStep, Directive, ExpectSpec, IfStep, OnError, ParallelStep, Permissions, RepeatStep,
+    Step, StepsStep,
 };
 use crate::history::{HistoryEntry, HistorySink};
 use crate::inputs::fill_input_defaults;
 use crate::resolver::Resolver;
 use corex_core::{ActionError, ActionStore, EngineError, ExecutionContext, Observer, Spot, Value};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use tracing::{debug, error, info, warn};
@@ -246,13 +248,30 @@ impl Pipeline {
         permissions: &Permissions,
     ) -> Result<Value, EngineError> {
         let on_error = step.on_error.unwrap_or(default_on_error);
-        let retries = step.retry.unwrap_or(0);
+        let extra = step.retry.as_ref().map(|r| r.extra_attempts()).unwrap_or(0);
         let mut n = 0u32;
 
         loop {
             let outcome = self.invoke_action(step, ctx, permissions).await;
             match outcome {
                 Ok(value) => {
+                    if let Some(expect) = &step.expect
+                        && let Err(e) = self.run_expect(step, expect, ctx, permissions).await
+                    {
+                        if e.is_permission_denied() {
+                            return Err(e);
+                        }
+                        if n < extra
+                            && retry_allowed(step, &e)
+                            && !is_side_effect_action(&step.action)
+                        {
+                            n += 1;
+                            warn!(id = %step.id, attempt = n, error = %e, "expect 未成立，重试步骤");
+                            sleep_backoff(step).await;
+                            continue;
+                        }
+                        return Self::settle_error(step, ctx, on_error, e);
+                    }
                     ctx.set_step_output(&step.id, value.clone());
                     if let Some(save_to) = &step.save_to {
                         ctx.set_variable(save_to, value.clone());
@@ -260,33 +279,215 @@ impl Pipeline {
                     return Ok(value);
                 }
                 Err(e) => {
-                    if n < retries {
-                        n += 1;
-                        warn!(id = %step.id, attempt = n, error = %e, "步骤失败，重试中");
-                        continue;
-                    }
                     if e.is_permission_denied() {
                         return Err(e);
                     }
-                    match on_error {
-                        OnError::Abort => return Err(e),
-                        OnError::Continue => {
-                            warn!(id = %step.id, error = %e, "步骤失败，on_error=continue");
-                            ctx.set_step_output(&step.id, Value::Null);
-                            return Ok(Value::Null);
-                        }
-                        OnError::Skip => {
-                            warn!(
-                                id = %step.id,
-                                error = %e,
-                                "步骤失败，on_error=skip（不写入 step_outputs）"
-                            );
-                            return Ok(Value::Null);
-                        }
+                    if n < extra && retry_allowed(step, &e) && !is_side_effect_action(&step.action)
+                    {
+                        n += 1;
+                        warn!(id = %step.id, attempt = n, error = %e, "步骤失败，重试中");
+                        sleep_backoff(step).await;
+                        continue;
                     }
+                    return Self::settle_error(step, ctx, on_error, e);
                 }
             }
         }
+    }
+
+    fn settle_error(
+        step: &ActionStep,
+        ctx: &mut ExecutionContext,
+        on_error: OnError,
+        e: EngineError,
+    ) -> Result<Value, EngineError> {
+        match on_error {
+            OnError::Abort => Err(e),
+            OnError::Continue => {
+                warn!(id = %step.id, error = %e, "步骤失败，on_error=continue");
+                ctx.set_step_output(&step.id, Value::Null);
+                Ok(Value::Null)
+            }
+            OnError::Skip => {
+                warn!(
+                    id = %step.id,
+                    error = %e,
+                    "步骤失败，on_error=skip（不写入 step_outputs）"
+                );
+                Ok(Value::Null)
+            }
+        }
+    }
+
+    async fn run_expect(
+        &self,
+        step: &ActionStep,
+        expect: &ExpectSpec,
+        ctx: &mut ExecutionContext,
+        permissions: &Permissions,
+    ) -> Result<(), EngineError> {
+        let timeout_ms = ctx.scale_ui_timeout_ms(expect.timeout_ms.max(1));
+        let poll_ms = expect.poll_interval_ms.max(50);
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            if self.expect_holds(expect, ctx, permissions, poll_ms).await? {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(EngineError::StepFailed {
+                    step: step.id.clone(),
+                    source: ActionError::ui("ui_sync_timeout", "expect 在超时内未成立"),
+                });
+            }
+            tokio::time::sleep(Duration::from_millis(poll_ms)).await;
+        }
+    }
+
+    async fn expect_holds(
+        &self,
+        expect: &ExpectSpec,
+        ctx: &mut ExecutionContext,
+        permissions: &Permissions,
+        poll_ms: u64,
+    ) -> Result<bool, EngineError> {
+        if let Some(element) = &expect.element
+            && !self
+                .element_expect_holds(element, ctx, permissions, poll_ms)
+                .await?
+        {
+            return Ok(false);
+        }
+        if let Some(window) = &expect.window
+            && !self.window_expect_holds(window, ctx, permissions).await?
+        {
+            return Ok(false);
+        }
+        if let Some(params) = &expect.r#match
+            && !self
+                .visual_expect_holds("capture.wait_match", params, expect, ctx, permissions)
+                .await?
+        {
+            return Ok(false);
+        }
+        if let Some(params) = &expect.stable
+            && !self
+                .visual_expect_holds("capture.wait_stable", params, expect, ctx, permissions)
+                .await?
+        {
+            return Ok(false);
+        }
+        if let Some(params) = &expect.changed
+            && !self
+                .visual_expect_holds("capture.wait_change", params, expect, ctx, permissions)
+                .await?
+        {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    async fn element_expect_holds(
+        &self,
+        element: &crate::definition::ExpectElement,
+        ctx: &mut ExecutionContext,
+        permissions: &Permissions,
+        poll_ms: u64,
+    ) -> Result<bool, EngineError> {
+        let mut params = BTreeMap::new();
+        if let Some(name) = &element.name {
+            params.insert("name".into(), Value::Str(name.clone()));
+        }
+        if let Some(id) = &element.automation_id {
+            params.insert("automation_id".into(), Value::Str(id.clone()));
+        }
+        if let Some(ct) = &element.control_type {
+            params.insert("control_type".into(), Value::Str(ct.clone()));
+        }
+        if let Some(sel) = &element.selectors {
+            params.insert("selectors".into(), sel.clone());
+        }
+        if let Some(hwnd) = element.hwnd {
+            params.insert("hwnd".into(), Value::Int(hwnd));
+        }
+        if let Some(title) = &element.title_contains {
+            params.insert("title_contains".into(), Value::Str(title.clone()));
+        }
+        params.insert("timeout_ms".into(), Value::Int(poll_ms as i64));
+        let out = self
+            .invoke_named("ui.element.exists", Value::Map(params), ctx, permissions)
+            .await;
+        let found = out
+            .as_ref()
+            .ok()
+            .and_then(|v| v.as_map())
+            .and_then(|m| m.get("found").and_then(|v| v.as_bool()))
+            .unwrap_or(false);
+        let enabled = out_enabled(&out);
+        Ok(match element.state.as_str() {
+            "absent" => !found,
+            "enabled" => found && enabled,
+            _ => found,
+        })
+    }
+
+    async fn window_expect_holds(
+        &self,
+        window: &crate::definition::ExpectWindow,
+        ctx: &mut ExecutionContext,
+        permissions: &Permissions,
+    ) -> Result<bool, EngineError> {
+        let mut params = BTreeMap::new();
+        if let Some(title) = &window.title_contains {
+            params.insert("title_contains".into(), Value::Str(title.clone()));
+        }
+        if let Some(hwnd) = window.hwnd {
+            params.insert("hwnd".into(), Value::Int(hwnd));
+        }
+        let found = self
+            .invoke_named("ui.window.find", Value::Map(params), ctx, permissions)
+            .await
+            .is_ok();
+        Ok(if window.state == "absent" {
+            !found
+        } else {
+            found
+        })
+    }
+
+    async fn visual_expect_holds(
+        &self,
+        action: &str,
+        params: &Value,
+        expect: &ExpectSpec,
+        ctx: &mut ExecutionContext,
+        permissions: &Permissions,
+    ) -> Result<bool, EngineError> {
+        let mut map = params.as_map().cloned().unwrap_or_default();
+        map.entry("max_timeout_ms".into())
+            .or_insert(Value::Int(expect.timeout_ms.max(1) as i64));
+        Ok(self
+            .invoke_named(action, Value::Map(map), ctx, permissions)
+            .await
+            .is_ok())
+    }
+
+    async fn invoke_named(
+        &self,
+        action_id: &str,
+        params: Value,
+        ctx: &mut ExecutionContext,
+        permissions: &Permissions,
+    ) -> Result<Value, EngineError> {
+        if let Err(e) = permissions.allows_action(&*self.store, action_id) {
+            return Err(EngineError::Action(e));
+        }
+        let Some(action) = self.store.find_action(action_id) else {
+            return Err(EngineError::ActionNotRegistered(action_id.into()));
+        };
+        action
+            .execute(params, ctx)
+            .await
+            .map_err(EngineError::Action)
     }
 
     async fn invoke_action(
@@ -589,6 +790,50 @@ struct Fanout<'a> {
     id: &'a str,
     count: usize,
     max_concurrency: Option<usize>,
+}
+
+fn error_code(err: &EngineError) -> String {
+    match err {
+        EngineError::StepFailed { source, .. } | EngineError::Action(source) => source
+            .ui_code()
+            .map(str::to_string)
+            .unwrap_or_else(|| source.kind()),
+        other => other.kind(),
+    }
+}
+
+fn retry_allowed(step: &ActionStep, err: &EngineError) -> bool {
+    if err.is_permission_denied() {
+        return false;
+    }
+    step.retry
+        .as_ref()
+        .is_some_and(|r| r.allows_code(&error_code(err)))
+}
+
+fn is_side_effect_action(action: &str) -> bool {
+    matches!(
+        action,
+        "ui.key" | "ui.type" | "http.send" | "shell.run" | "exec.run" | "notify.send"
+    )
+}
+
+async fn sleep_backoff(step: &ActionStep) {
+    let ms = step.retry.as_ref().map(|r| r.backoff_ms()).unwrap_or(0);
+    if ms > 0 {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+    }
+}
+
+fn out_enabled(out: &Result<Value, EngineError>) -> bool {
+    out.as_ref()
+        .ok()
+        .and_then(|v| v.as_map())
+        .and_then(|m| m.get("element"))
+        .and_then(|v| v.as_map())
+        .and_then(|m| m.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
 }
 
 /// PermissionDenied 一律中止；其余按 [`OnError`] 处理。

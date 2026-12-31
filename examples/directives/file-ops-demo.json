@@ -1,0 +1,57 @@
+{
+  "name": "file-ops-demo",
+  "description": "演示 file.copy 与 file.remove",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "from",
+      "description": "源文件",
+      "required": false,
+      "default": "./examples/directives/hello.json"
+    },
+    {
+      "name": "to",
+      "description": "副本路径",
+      "required": false,
+      "default": "{{env.TEMP}}/corex-file-ops-copy.json"
+    }
+  ],
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "copy",
+      "action": "file.copy",
+      "params": {
+        "from": "{{input.from}}",
+        "to": "{{input.to}}"
+      },
+      "save_to": "copied"
+    },
+    {
+      "id": "read_copy",
+      "action": "file.read",
+      "params": {
+        "path": "{{copied}}"
+      },
+      "save_to": "content"
+    },
+    {
+      "id": "remove",
+      "action": "file.remove",
+      "params": {
+        "path": "{{copied}}"
+      },
+      "save_to": "removed"
+    },
+    {
+      "id": "summary",
+      "action": "template.render",
+      "params": {
+        "template": "copied={{ copied }} removed={{ removed }}"
+      },
+      "save_to": "summary"
+    }
+  ]
+}

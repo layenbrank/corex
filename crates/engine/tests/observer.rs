@@ -77,26 +77,40 @@ fn sorted(mut v: Vec<String>) -> Vec<String> {
 
 #[tokio::test]
 async fn parallel_children_report_begin_and_end() {
-    let yaml = r#"
-name: observer-parallel
-steps:
-  - id: fanout
-    max_concurrency: 2
-    parallel:
-      - id: a
-        action: template.render
-        params:
-          template: "A"
-      - id: b
-        action: template.render
-        params:
-          template: "B"
-  - id: after
-    action: template.render
-    params:
-      template: "C"
+    let yaml = r#"{
+  "name": "observer-parallel",
+  "steps": [
+    {
+      "id": "fanout",
+      "max_concurrency": 2,
+      "parallel": [
+        {
+          "id": "a",
+          "action": "template.render",
+          "params": {
+            "template": "A"
+          }
+        },
+        {
+          "id": "b",
+          "action": "template.render",
+          "params": {
+            "template": "B"
+          }
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "action": "template.render",
+      "params": {
+        "template": "C"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let recorder = Arc::new(Recorder::default());
     let pipeline = Pipeline::new(registry()).with_observer(recorder.clone());
 
@@ -127,21 +141,27 @@ async fn chunk_reaches_the_observer() {
     std::fs::write(&from, vec![7u8; 4096]).unwrap();
 
     let yaml = format!(
-        r#"
-name: observer-chunk
-permissions:
-  filesystem: true
-steps:
-  - id: copy
-    action: file.copy
-    params:
-      from: "{}"
-      to: "{}"
+        r#"{{
+  "name": "observer-chunk",
+  "permissions": {{
+    "filesystem": true
+  }},
+  "steps": [
+    {{
+      "id": "copy",
+      "action": "file.copy",
+      "params": {{
+        "from": "{}",
+        "to": "{}"
+      }}
+    }}
+  ]
+}}
 "#,
         from.display().to_string().replace('\\', "/"),
         to.display().to_string().replace('\\', "/"),
     );
-    let directive = Directive::from_yaml_str(&yaml).unwrap();
+    let directive = Directive::from_json_str(&yaml).unwrap();
     let recorder = Arc::new(Recorder::default());
     let pipeline = Pipeline::new(registry()).with_observer(recorder.clone());
 
@@ -169,18 +189,24 @@ steps:
 /// （Windows 走 `cmd /C`，别处走 `sh -c`）。
 #[tokio::test]
 async fn shell_output_reaches_the_observer() {
-    let yaml = r#"
-name: observer-output
-permissions:
-  shell: true
-steps:
-  - id: echo
-    action: shell.run
-    params:
-      command: "echo corex-output-probe"
-      host: cmd
+    let yaml = r#"{
+  "name": "observer-output",
+  "permissions": {
+    "shell": true
+  },
+  "steps": [
+    {
+      "id": "echo",
+      "action": "shell.run",
+      "params": {
+        "command": "echo corex-output-probe",
+        "host": "cmd"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let recorder = Arc::new(Recorder::default());
     let pipeline = Pipeline::new(registry()).with_observer(recorder.clone());
 

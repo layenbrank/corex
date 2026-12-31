@@ -12,32 +12,45 @@ async fn hello_template_and_file_pipeline() {
     let path = out.to_string_lossy().replace('\\', "/");
 
     let yaml = format!(
-        r#"
-name: smoke
-inputs:
-  - name: who
-    default: "corex"
-variables:
-  prefix: "Hi"
-steps:
-  - id: greet
-    action: template.render
-    params:
-      template: "{{{{ prefix }}}}, {{{{ who }}}}!"
-      context:
-        prefix: "{{{{prefix}}}}"
-        who: "{{{{input.who}}}}"
-    save_to: message
-  - id: write
-    action: file.write
-    params:
-      path: "{path}"
-      content: "{{{{message}}}}"
+        r#"{{
+  "name": "smoke",
+  "inputs": [
+    {{
+      "name": "who",
+      "default": "corex"
+    }}
+  ],
+  "variables": {{
+    "prefix": "Hi"
+  }},
+  "steps": [
+    {{
+      "id": "greet",
+      "action": "template.render",
+      "params": {{
+        "template": "{{{{ prefix }}}}, {{{{ who }}}}!",
+        "context": {{
+          "prefix": "{{{{prefix}}}}",
+          "who": "{{{{input.who}}}}"
+        }}
+      }},
+      "save_to": "message"
+    }},
+    {{
+      "id": "write",
+      "action": "file.write",
+      "params": {{
+        "path": "{path}",
+        "content": "{{{{message}}}}"
+      }}
+    }}
+  ]
+}}
 "#,
         path = path
     );
 
-    let directive = Directive::from_yaml_str(&yaml).expect("parse Directive");
+    let directive = Directive::from_json_str(&yaml).expect("parse Directive");
     let mut registry = ActionRegistry::new();
     registry.register_builtins();
     let pipeline = Pipeline::new(Arc::new(registry));

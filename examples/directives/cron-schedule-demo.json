@@ -1,0 +1,39 @@
+{
+  "name": "cron-schedule-demo",
+  "description": "使用 cron.schedule 动态注册定时任务（需 corex cron run）",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "expr",
+      "description": "cron 表达式（6 段，含秒）",
+      "required": false,
+      "default": "0 */1 * * * *"
+    },
+    {
+      "name": "target",
+      "description": "要定时执行的指令名",
+      "required": false,
+      "default": "hello"
+    }
+  ],
+  "permissions": {},
+  "steps": [
+    {
+      "id": "register",
+      "action": "cron.schedule",
+      "params": {
+        "expr": "{{input.expr}}",
+        "directive": "{{input.target}}"
+      },
+      "save_to": "scheduled"
+    },
+    {
+      "id": "summary",
+      "action": "template.render",
+      "params": {
+        "template": "job_id={{ scheduled.job_id }} expr={{ scheduled.expr }}"
+      },
+      "save_to": "summary"
+    }
+  ]
+}

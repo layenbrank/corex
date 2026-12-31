@@ -1,6 +1,6 @@
 # Corex 文档
 
-可组合的**指令（Directive）/ Action** 运行时。当前版本：**v14.0.0**。
+可组合的**指令（Directive）/ Action** 运行时。当前版本：**v15.0.0**。
 
 按用途选文档即可；找不到时先回本页。
 
@@ -12,7 +12,7 @@
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | 第一次跑起来                     | [guide/快速开始.md](./guide/快速开始.md)                                                                    |
 | 写指令 / 传参 / 权限             | [guide/指令与输入配置.md](./guide/指令与输入配置.md)                                                        |
-| 查 YAML 语法 / Action 参数       | [reference/指令YAML.md](./reference/指令YAML.md) · [reference/内置Action.md](./reference/内置Action.md)     |
+| 查 JSON 语法 / Action 参数       | [reference/指令JSON.md](./reference/指令JSON.md) · [reference/内置Action.md](./reference/内置Action.md)     |
 | 写 cron 表达式                   | [reference/cron表达式.md](./reference/cron表达式.md)                                                        |
 | 跑示例                           | [examples/directives](../examples/directives/README.md) · [examples/actions](../examples/actions/README.md) |
 | 接到 Tauri / 别的应用            | [integration/接入总览.md](./integration/接入总览.md)                                                        |
@@ -26,7 +26,7 @@
 | 企业锁定 / 合规                  | [ops/企业部署.md](./ops/企业部署.md)                                                                        |
 | 发版 / 写 CHANGELOG              | [ops/发布与Changelog.md](./ops/发布与Changelog.md)                                                          |
 | 体积 / 冷启动基线                | [ops/性能基线.md](./ops/性能基线.md)                                                                        |
-| 升级迁移                         | [changelog/破坏性变更-v14.md](./changelog/破坏性变更-v14.md)（MCP）；[v13](./changelog/破坏性变更-v13.md)   |
+| 升级迁移                         | [changelog/破坏性变更-v15.md](./changelog/破坏性变更-v15.md)；[v14](./changelog/破坏性变更-v14.md)   |
 
 ---
 
@@ -35,7 +35,7 @@
 ```text
 docs/
   guide/         入门与日常使用
-  reference/     权威参考（YAML / Action / 架构 / IPC）
+  reference/     权威参考（JSON / Action / 架构 / IPC）
   integration/   接入与 SDK
   topics/        专题（UI、跨平台）
   ops/           企业部署与安全
@@ -55,7 +55,7 @@ docs/
 
 | 文档                                                    | 说明                                           |
 | ------------------------------------------------------- | ---------------------------------------------- |
-| [指令 YAML](./reference/指令YAML.md)                    | DSL、triggers、schema                          |
+| [指令 JSON](./reference/指令JSON.md)                    | DSL、triggers、schema                          |
 | [Cron 表达式](./reference/cron表达式.md)                | tokio-cron-scheduler → croner 3 规则           |
 | [内置 Action](./reference/内置Action.md)                | Action ID 与示例                               |
 | [退出码与错误码](./reference/退出码与错误码.md)         | `0`/`1`/`2`/`3`、`kind()` 全表、IPC 折回规则   |
@@ -100,6 +100,7 @@ Schema：[schemas/directive.schema.json](../schemas/directive.schema.json)
 
 | 文档                                            | 说明                                                                        |
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
+| [破坏性变更 v15](./changelog/破坏性变更-v15.md) | SQLite-only 指令、UI 稳定层、MCP 内联图像                              |
 | [破坏性变更 v14](./changelog/破坏性变更-v14.md) | MCP 仅 meta-tool；删除摊平 action tools 与 `corex_run_directive`      |
 | [破坏性变更 v13](./changelog/破坏性变更-v13.md) | 指令与执行日志搬进 `corex.db`、IPC v13、新增 `corex directive`        |
 | [破坏性变更 v12](./changelog/破坏性变更-v12.md) | `list_directives` 回条目、`bucket` 有约束、子进程输出走帧              |
@@ -123,7 +124,7 @@ corex run hello
 corex run hello -i who=Corex
 corex schedule
 corex actions file.copy
-corex validate examples/directives/hello.yaml
+corex validate examples/directives/hello.json
 
 # 升级 corex 自身（见 reference/自更新.md）
 corex update --check

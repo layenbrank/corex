@@ -107,11 +107,9 @@ fn resolve_directive_path(name: &str) -> Result<std::path::PathBuf, ActionError>
     let data =
         corex_ipc::data_dir().map_err(|e| ActionError::execution(format!("data dir: {e}")))?;
     let base = data.join("directives");
-    for ext in ["yaml", "yml"] {
-        let p = base.join(format!("{name}.{ext}"));
-        if p.exists() {
-            return Ok(p);
-        }
+    let p = base.join(format!("{name}.json"));
+    if p.exists() {
+        return Ok(p);
     }
     Err(ActionError::execution(format!("指令未找到: {name}")))
 }

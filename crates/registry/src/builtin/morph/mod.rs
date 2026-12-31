@@ -240,7 +240,7 @@ impl Action for MorphMatch {
         for i in 0..page_count {
             let page = doc
                 .pages()
-                .get(i as i32)
+                .get(i)
                 .map_err(|e| ActionError::execution(format!("页 {i} 失败: {e}")))?;
             let text = page
                 .text()
@@ -412,7 +412,7 @@ impl Action for MorphStack {
                     Some((img, bw, bh)) => {
                         let cw = tw.max(*bw);
                         let ch = th + bh;
-                        let pixels = (cw as u64).checked_mul(ch as u64).unwrap_or(u64::MAX);
+                        let pixels = (cw as u64).saturating_mul(ch as u64);
                         if pixels > MAX_CANVAS_PIXELS {
                             return Err(ActionError::execution(format!(
                                 "合成画布 {cw}×{ch} 像素过大，请降低 scale"

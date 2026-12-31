@@ -1,0 +1,12 @@
+{
+  "name": "action-scan-os",
+  "description": "Action: scan.os",
+  "steps": [
+    {
+      "id": "demo",
+      "action": "scan.os",
+      "params": {},
+      "save_to": "result"
+    }
+  ]
+}

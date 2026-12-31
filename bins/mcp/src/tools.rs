@@ -151,7 +151,7 @@ fn directive_tool() -> Tool {
     });
     let mut tool = Tool::new(
         DIRECTIVE,
-        "取单条指令：规范化 yaml + definition。",
+        "取单条指令：规范化 json + definition。",
         json_object(input),
     );
     tool.title = Some("指令详情".into());
@@ -260,7 +260,7 @@ mod tests {
             ]
         );
         assert!(!names.iter().any(|n| n.contains("run_directive")));
-        assert!(!names.iter().any(|n| *n == "file_copy"));
+        assert!(!names.contains(&"file_copy"));
     }
 
     #[test]

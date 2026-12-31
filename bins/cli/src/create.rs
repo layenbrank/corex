@@ -1,7 +1,6 @@
 //! `corex create`：生成一条能跑的指令。
 //!
-//! 生成的文件带一行 `# yaml-language-server: $schema=./directive.schema.json`，并在同一
-//! 目录放一份 schema 副本——编辑器于是立刻有补全、悬停文档与红波浪线，不用用户自己去配。
+//! `--file` 会在同一目录放一份 `directive.schema.json` 副本，编辑器用 JSON Schema 即可补全。
 //!
 //! 向导那条路（“只放一个动作”）还会顺带把 `permissions:` 写对：动作要求哪些权限，
 //! `Action::permissions()` 旁边就有现成的答案，没必要让作者去猜。
@@ -14,7 +13,7 @@ use crate::output::outln;
 use crate::schema;
 use crate::usage;
 use anyhow::{Context, Result, bail};
-use corex_core::{ActionMeta, ParamSchema, PermissionSet, SchemaType};
+use corex_core::{ParamSchema, PermissionSet, SchemaType};
 use corex_engine::Directive;
 use std::path::{Path, PathBuf};
 
@@ -42,202 +41,228 @@ const BLUEPRINTS: &[Blueprint] = &[
     Blueprint {
         name: "hello",
         summary: "渲染问候语并写入文件（入门）",
-        body: r#"# __NAME__ — 渲染问候语并写入文件
-#
-# 运行:
-#   corex run __NAME__
-#   corex run __NAME__ -i who=Alice
-name: __NAME__
-description: 渲染问候语并写入文件
-version: "1.0"
-
-inputs:
-  - name: who
-    description: 问候对象
-    required: false
-    default: "world"
-  - name: out
-    description: 输出文件路径
-    required: false
-    default: "{{env.TEMP}}/corex-__NAME__.txt"
-
-permissions:
-  filesystem: true
-
-steps:
-  - id: greet
-    action: template.render
-    params:
-      template: "Hello, {{ who }}!"
-      context:
-        who: "{{input.who}}"
-    save_to: message
-
-  - id: write
-    action: file.write
-    params:
-      path: "{{input.out}}"
-      content: "{{message}}"
-    save_to: written
+        body: r#"{
+  "name": "__NAME__",
+  "description": "渲染问候语并写入文件",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "who",
+      "description": "问候对象",
+      "required": false,
+      "default": "world"
+    },
+    {
+      "name": "out",
+      "description": "输出文件路径",
+      "required": false,
+      "default": "{{env.TEMP}}/corex-__NAME__.txt"
+    }
+  ],
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "greet",
+      "action": "template.render",
+      "params": {
+        "template": "Hello, {{ who }}!",
+        "context": {
+          "who": "{{input.who}}"
+        }
+      },
+      "save_to": "message"
+    },
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{input.out}}",
+        "content": "{{message}}"
+      },
+      "save_to": "written"
+    }
+  ]
+}
 "#,
     },
     Blueprint {
         name: "http",
         summary: "发一个 HTTP 请求并取出响应",
-        body: r#"# __NAME__ — 发一个 HTTP 请求
-#
-# 运行:
-#   corex run __NAME__
-#   corex run __NAME__ -i url=https://api.github.com
-name: __NAME__
-description: 发一个 HTTP 请求并取出响应
-version: "1.0"
-
-inputs:
-  - name: url
-    description: 请求 URL
-    required: false
-    default: "https://api.github.com/repos/rust-lang/rust"
-
-permissions:
-  network: true
-
-steps:
-  - id: fetch
-    action: http.send
-    params:
-      url: "{{input.url}}"
-      method: GET
-      timeout_ms: 15000
-    save_to: response
-
-  - id: show
-    action: template.render
-    params:
-      template: "HTTP {{ response.status }} — {{ response.url }}"
-      context:
-        response: "{{response}}"
-    save_to: summary
+        body: r#"{
+  "name": "__NAME__",
+  "description": "发一个 HTTP 请求并取出响应",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "url",
+      "description": "请求 URL",
+      "required": false,
+      "default": "https://api.github.com/repos/rust-lang/rust"
+    }
+  ],
+  "permissions": {
+    "network": true
+  },
+  "steps": [
+    {
+      "id": "fetch",
+      "action": "http.send",
+      "params": {
+        "url": "{{input.url}}",
+        "method": "GET",
+        "timeout_ms": 15000
+      },
+      "save_to": "response"
+    },
+    {
+      "id": "show",
+      "action": "template.render",
+      "params": {
+        "template": "HTTP {{ response.status }} — {{ response.url }}",
+        "context": {
+          "response": "{{response}}"
+        }
+      },
+      "save_to": "summary"
+    }
+  ]
+}
 "#,
     },
     Blueprint {
         name: "file",
         summary: "读文件 → 处理 → 另存",
-        body: r#"# __NAME__ — 读一个文件再另存
-#
-# 运行:
-#   corex run __NAME__
-#   corex run __NAME__ -i src=./README.md
-name: __NAME__
-description: 读文件 → 处理 → 另存
-version: "1.0"
-
-inputs:
-  - name: src
-    description: 源文件
-    required: false
-    default: "./README.md"
-  - name: dst
-    description: 输出文件
-    required: false
-    default: "{{env.TEMP}}/corex-__NAME__.txt"
-
-permissions:
-  filesystem: true
-
-steps:
-  - id: read
-    action: file.read
-    params:
-      path: "{{input.src}}"
-    save_to: text
-
-  - id: write
-    action: file.write
-    params:
-      path: "{{input.dst}}"
-      content: "{{text}}"
-    save_to: written
+        body: r#"{
+  "name": "__NAME__",
+  "description": "读文件 → 处理 → 另存",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "src",
+      "description": "源文件",
+      "required": false,
+      "default": "./README.md"
+    },
+    {
+      "name": "dst",
+      "description": "输出文件",
+      "required": false,
+      "default": "{{env.TEMP}}/corex-__NAME__.txt"
+    }
+  ],
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "read",
+      "action": "file.read",
+      "params": {
+        "path": "{{input.src}}"
+      },
+      "save_to": "text"
+    },
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{input.dst}}",
+        "content": "{{text}}"
+      },
+      "save_to": "written"
+    }
+  ]
+}
 "#,
     },
     Blueprint {
         name: "shell",
         summary: "执行一条命令并保存输出",
-        body: r#"# __NAME__ — 执行一条命令
-#
-# 运行:
-#   corex run __NAME__
-#   corex run __NAME__ -i command="git status --short"
-name: __NAME__
-description: 执行一条命令并保存输出
-version: "1.0"
-
-inputs:
-  - name: command
-    description: 要执行的命令
-    required: false
-    default: "echo hello from corex"
-
-permissions:
-  shell: true
-
-steps:
-  - id: run
-    action: shell.run
-    params:
-      command: "{{input.command}}"
-    save_to: result
+        body: r#"{
+  "name": "__NAME__",
+  "description": "执行一条命令并保存输出",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "command",
+      "description": "要执行的命令",
+      "required": false,
+      "default": "echo hello from corex"
+    }
+  ],
+  "permissions": {
+    "shell": true
+  },
+  "steps": [
+    {
+      "id": "run",
+      "action": "shell.run",
+      "params": {
+        "command": "{{input.command}}"
+      },
+      "save_to": "result"
+    }
+  ]
+}
 "#,
     },
     Blueprint {
         name: "cron",
         summary: "定时触发（triggers.cron）",
-        body: r#"# __NAME__ — 定时触发
-#
-# 运行:
-#   corex cron run __NAME__        交给 cron supervisor
-#   corex run __NAME__             手动跑一次
-name: __NAME__
-description: 定时触发的骨架
-version: "1.0"
-
-triggers:
-  - type: cron
-    expr: "0 9 * * 1-5"
-    timezone: local
-
-steps:
-  - id: tick
-    action: template.render
-    params:
-      template: "__NAME__ 被 cron 触发了"
-    save_to: note
+        body: r#"{
+  "name": "__NAME__",
+  "description": "定时触发的骨架",
+  "version": "1.0",
+  "triggers": [
+    {
+      "type": "cron",
+      "expr": "0 9 * * 1-5",
+      "timezone": "local"
+    }
+  ],
+  "steps": [
+    {
+      "id": "tick",
+      "action": "template.render",
+      "params": {
+        "template": "__NAME__ 被 cron 触发了"
+      },
+      "save_to": "note"
+    }
+  ]
+}
 "#,
     },
     Blueprint {
         name: "watch",
         summary: "文件变化触发（triggers.watch）",
-        body: r#"# __NAME__ — 文件变化触发
-#
-# 运行:
-#   corex watch run __NAME__       交给 watch supervisor
-#   corex run __NAME__             手动跑一次
-name: __NAME__
-description: 文件变化触发的骨架
-version: "1.0"
-
-triggers:
-  - type: watch
-    paths: ["./src"]
-    debounce_ms: 500
-    throttle_ms: 1200
-
-steps:
-  - id: changed
-    action: template.render
-    params:
-      template: "__NAME__ 被文件变化触发了"
-    save_to: note
+        body: r#"{
+  "name": "__NAME__",
+  "description": "文件变化触发的骨架",
+  "version": "1.0",
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "debounce_ms": 500,
+      "throttle_ms": 1200
+    }
+  ],
+  "steps": [
+    {
+      "id": "changed",
+      "action": "template.render",
+      "params": {
+        "template": "__NAME__ 被文件变化触发了"
+      },
+      "save_to": "note"
+    }
+  ]
+}
 "#,
     },
 ];
@@ -271,7 +296,7 @@ pub(crate) fn run(
 
 /// 写文件（脚手架）：同名文件已存在时按 `--force` / 交互确认处置。
 fn write_file(dir: &Path, name: &str, body: &str, force: bool) -> Result<()> {
-    let path = dir.join(format!("{name}.yaml"));
+    let path = dir.join(format!("{name}.json"));
     if path.exists() && !force {
         if !ask::is_interactive() {
             bail!("已存在: {}（要覆盖加 --force）", path.display());
@@ -296,7 +321,7 @@ fn write_file(dir: &Path, name: &str, body: &str, force: bool) -> Result<()> {
 fn write_library(name: &str, body: &str, force: bool) -> Result<()> {
     let library = Library::open()?;
     let directive =
-        Directive::from_yaml_str(body).with_context(|| format!("生成的指令没能解析: {name}"))?;
+        Directive::from_json_str(body).with_context(|| format!("生成的指令没能解析: {name}"))?;
     if library.exists(name)? && !force {
         if !ask::is_interactive() {
             return Err(usage(format!(
@@ -355,7 +380,7 @@ fn blueprint(spec: &str, name: &str, with_schema_hint: bool) -> Result<String> {
 fn copied(spec: &str, name: &str) -> Result<String> {
     let mut path = PathBuf::from(spec);
     if path.is_dir() {
-        path = path.join(format!("{name}.yaml"));
+        path = path.join(format!("{name}.json"));
     }
     let text = std::fs::read_to_string(&path).with_context(|| {
         format!(
@@ -368,7 +393,7 @@ fn copied(spec: &str, name: &str) -> Result<String> {
 }
 
 /// 向导：挑一个动作，逐个问必填参数，并把权限写对。
-fn wizard(name: &str, with_schema_hint: bool) -> Result<String> {
+fn wizard(name: &str, _with_schema_hint: bool) -> Result<String> {
     let registry = build_registry();
     let actions = registry.actions();
     let labels: Vec<String> = actions
@@ -378,57 +403,39 @@ fn wizard(name: &str, with_schema_hint: bool) -> Result<String> {
     let chosen = ask::select("用什么动作起头？", &labels)?;
     let meta = &actions[chosen];
 
-    let mut out = head(with_schema_hint);
-    out.push_str(&format!("name: {name}\n"));
-    out.push_str("description: \"\"\n");
-    out.push_str(&permissions(&registry, &meta.id));
-    out.push_str("steps:\n");
-    out.push_str(&step(meta)?);
-    Ok(out)
+    let mut params = serde_json::Map::new();
+    for param in &meta.params {
+        if param.required {
+            let answer = ask_param(param)?;
+            params.insert(param.name.clone(), scalar_json(&answer, param.ty));
+        }
+    }
+    let doc = serde_json::json!({
+        "name": name,
+        "description": "",
+        "permissions": permissions(&registry, &meta.id),
+        "steps": [{
+            "id": actions::short_id(&meta.id),
+            "action": meta.id,
+            "params": params,
+        }],
+    });
+    let mut text = serde_json::to_string_pretty(&doc)?;
+    text.push('\n');
+    Ok(text)
 }
 
-/// 按动作声明的权限要求生成 `permissions:` 块。
-fn permissions(registry: &corex_registry::ActionRegistry, id: &str) -> String {
+/// 按动作声明的权限要求生成 `permissions` 对象。
+fn permissions(registry: &corex_registry::ActionRegistry, id: &str) -> serde_json::Value {
     let declared = registry
         .get(id)
         .map(|action| action.permissions())
         .unwrap_or(PermissionSet::NONE);
-    let mut out = String::new();
-    if declared.is_empty() {
-        // 什么都不需要就写空 map：留空会让 `permissions` 缺失，进而变成 allow-all。
-        return "permissions: {}\n".to_string();
-    }
-    out.push_str("permissions:\n");
+    let mut out = serde_json::Map::new();
     for kind in declared.iter() {
-        out.push_str(&format!("  {}: true\n", kind.name()));
+        out.insert(kind.name().to_string(), serde_json::Value::Bool(true));
     }
-    out
-}
-
-/// 一个动作步骤：必填参数问一遍，可选参数留成注释。
-fn step(meta: &ActionMeta) -> Result<String> {
-    let mut out = format!(
-        "  - id: {}\n    action: {}\n    params:\n",
-        actions::short_id(&meta.id),
-        meta.id
-    );
-    for param in &meta.params {
-        if param.required {
-            let answer = ask_param(param)?;
-            out.push_str(&format!(
-                "      {}: {}\n",
-                param.name,
-                scalar(&answer, param.ty)
-            ));
-        } else {
-            out.push_str(&format!(
-                "      # {}: {}\n",
-                param.name,
-                actions::placeholder(param.ty)
-            ));
-        }
-    }
-    Ok(out)
+    serde_json::Value::Object(out)
 }
 
 /// 参数提示语：带上描述与类型，用户不用回去翻文档。
@@ -449,26 +456,27 @@ fn ask_param(param: &ParamSchema) -> Result<String> {
     }
 }
 
-/// 把用户敲的值写成 YAML 标量：数字与布尔裸写，其余加引号。
-fn scalar(answer: &str, ty: SchemaType) -> String {
-    let numeric =
-        matches!(ty, SchemaType::Int | SchemaType::Float) && answer.parse::<f64>().is_ok();
-    let boolean = matches!(ty, SchemaType::Bool) && matches!(answer, "true" | "false");
-    if numeric || boolean {
-        answer.to_string()
-    } else {
-        format!("\"{}\"", answer.replace('"', "\\\""))
+/// 把用户敲的值写成 JSON 标量：数字与布尔裸写，其余当字符串。
+fn scalar_json(answer: &str, ty: SchemaType) -> serde_json::Value {
+    if matches!(ty, SchemaType::Int)
+        && let Ok(n) = answer.parse::<i64>()
+    {
+        return serde_json::json!(n);
     }
+    if matches!(ty, SchemaType::Float)
+        && let Ok(n) = answer.parse::<f64>()
+    {
+        return serde_json::json!(n);
+    }
+    if matches!(ty, SchemaType::Bool) && matches!(answer, "true" | "false") {
+        return serde_json::json!(answer == "true");
+    }
+    serde_json::Value::String(answer.to_string())
 }
 
-/// 生成的 YAML 顶部那行 schema 提示，让编辑器直接拿到补全与校验；写进库时没有「同目录」，
-/// 于是什么都不加。
-fn head(with_schema_hint: bool) -> String {
-    if with_schema_hint {
-        format!("{}\n", schema::HINT)
-    } else {
-        String::new()
-    }
+/// JSON 不支持注释；文件脚手架靠同目录的 `directive.schema.json` 做校验。
+fn head(_with_schema_hint: bool) -> String {
+    String::new()
 }
 
 fn builtin_names() -> String {

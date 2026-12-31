@@ -1,4 +1,4 @@
-//! 指令流水线引擎：读 YAML、解析变量、执行步骤。
+//! 指令流水线引擎：读 JSON、解析变量、执行步骤。
 
 pub mod audit;
 pub mod control_flow;
@@ -20,15 +20,16 @@ pub mod watch;
 pub use audit::{AuditEntry, ExecutionAudit};
 pub use corex_core::{PermissionKind, PermissionSet};
 pub use definition::{
-    ActionStep, Condition, Directive, InputDecl, OnError, Permissions, Step, Trigger, admission,
-    required_permissions, validate_allowed, validate_permissions, validate_registered,
+    ActionStep, Condition, Directive, ExpectSpec, InputDecl, OnError, Permissions, RetryPolicy,
+    RetrySpec, Step, Trigger, admission, required_permissions, validate_allowed,
+    validate_permissions, validate_registered,
 };
 pub use history::{DirectiveHistory, ExecutionHistory, HistoryEntry, HistorySink};
 pub use inputs::{fill_input_defaults, is_input_unset};
 pub use pipeline::Pipeline;
 pub use resolver::Resolver;
 pub use run::{
-    DirectiveRunner, DirectiveSource, SupervisorIo, run_directive_file, run_directive_spec,
+    DirectiveRunner, DirectiveSource, SupervisorIo, run_directive_json, run_directive_spec,
     run_supervised_directive,
 };
 pub use supervisor::process::{

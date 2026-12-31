@@ -60,7 +60,7 @@ pub fn document_of(record: DirectiveRecord) -> Value {
         "visible": record.visible,
         "created_at_ms": record.created_at_ms,
         "updated_at_ms": record.updated_at_ms,
-        "yaml": record.yaml,
+        "json": record.json,
         "definition": record.definition,
     })
 }

@@ -191,7 +191,7 @@ async fn saving_a_directive_gives_the_stored_yaml_and_model_back() {
     let response = save(&endpoint, "build", "template.render").await;
 
     let yaml = response
-        .find_path("yaml")
+        .find_path("json")
         .and_then(|v| v.as_str())
         .expect("回话里该带规范化 YAML");
     assert!(yaml.contains("template.render"), "{yaml}");
@@ -226,7 +226,7 @@ async fn saving_a_directive_gives_the_stored_yaml_and_model_back() {
     // 读回来的是同一份——宿主保存完不必自己猜落库成了什么样。
     let back = data(read(&endpoint, "build").await);
     assert_eq!(
-        back.find_path("yaml").and_then(|v| v.as_str()),
+        back.find_path("json").and_then(|v| v.as_str()),
         Some(yaml),
         "读回来该是同一份 YAML"
     );
@@ -247,13 +247,13 @@ async fn listing_directives_carries_folder_source_and_card_metadata() {
     let yaml = dir.path().join("yaml");
     std::fs::create_dir_all(yaml.join("pack")).expect("mkdir pack");
     std::fs::write(
-        yaml.join("pack").join("pack.yaml"),
-        "name: pack\nbucket: data\ndescription: 打包\ntriggers:\n  - type: watch\n    paths: [src]\nsteps:\n  - id: a\n    action: template.render\n",
+        yaml.join("pack").join("pack.json"),
+        "{\"name\": \"pack\", \"bucket\": \"data\", \"description\": \"打包\", \"triggers\": [{\"type\": \"watch\", \"paths\": [\"src\"]}], \"steps\": [{\"id\": \"a\", \"action\": \"template.render\"}]}",
     )
     .expect("write pack");
     std::fs::write(
-        yaml.join("plain.yml"),
-        "name: plain\nsteps:\n  - id: a\n    action: template.render\n",
+        yaml.join("plain.json"),
+        "{\n  \"name\": \"plain\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"template.render\"\n    }\n  ]\n}",
     )
     .expect("write plain");
     std::fs::write(yaml.join("notes.txt"), "不是指令\n").expect("write notes");
@@ -275,7 +275,7 @@ async fn listing_directives_carries_folder_source_and_card_metadata() {
     assert!(
         pack.find_path("source")
             .and_then(Value::as_str)
-            .is_some_and(|source| source.ends_with("pack.yaml")),
+            .is_some_and(|source| source.ends_with("pack.json")),
         "条目该带导入来源: {pack:?}"
     );
     assert!(
@@ -526,14 +526,14 @@ async fn importing_reports_every_entry() {
     let yaml = dir.path().join("yaml");
     std::fs::create_dir_all(&yaml).expect("mkdir");
     std::fs::write(
-        yaml.join("fresh.yaml"),
-        "name: fresh\nsteps:\n  - id: a\n    action: template.render\n",
+        yaml.join("fresh.json"),
+        "{\n  \"name\": \"fresh\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"template.render\"\n    }\n  ]\n}",
     )
     .expect("write fresh");
-    std::fs::write(yaml.join("broken.yaml"), "name: [未闭合\n").expect("write broken");
+    std::fs::write(yaml.join("broken.json"), "{").expect("write broken");
     std::fs::write(
-        yaml.join("taken.yaml"),
-        "name: taken\nsteps:\n  - id: a\n    action: template.render\n",
+        yaml.join("taken.json"),
+        "{\n  \"name\": \"taken\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"template.render\"\n    }\n  ]\n}",
     )
     .expect("write taken");
     save(&endpoint, "taken", "template.render").await;
@@ -574,8 +574,8 @@ async fn importing_reports_every_entry() {
 
     // dry-run 只说不做：报告照给，库里不留痕。
     std::fs::write(
-        yaml.join("peek.yaml"),
-        "name: peek\nsteps:\n  - id: a\n    action: template.render\n",
+        yaml.join("peek.json"),
+        "{\n  \"name\": \"peek\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"template.render\"\n    }\n  ]\n}",
     )
     .expect("write peek");
     let report = import(&endpoint, &yaml, Some("pack"), true, true).await;
@@ -583,10 +583,10 @@ async fn importing_reports_every_entry() {
     assert_eq!(code(read(&endpoint, "peek").await).0, 404, "dry-run 不写库");
 
     // `folder` 是目录导入的兜底分组（子目录优先），文件导入时就是它的分组。
-    let single = dir.path().join("single.yaml");
+    let single = dir.path().join("single.json");
     std::fs::write(
         &single,
-        "name: single\nsteps:\n  - id: a\n    action: template.render\n",
+        "{\n  \"name\": \"single\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"template.render\"\n    }\n  ]\n}",
     )
     .expect("write single");
     import(&endpoint, &single, Some("手工"), false, false).await;

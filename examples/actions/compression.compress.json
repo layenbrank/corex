@@ -1,0 +1,20 @@
+{
+  "name": "action-compression-compress",
+  "description": "Action: compression.compress",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "compression.compress",
+      "params": {
+        "from": "./examples/directives/hello.json",
+        "to": "{{env.TEMP}}/corex-compress.zip",
+        "format": "zip",
+        "level": 6
+      },
+      "save_to": "result"
+    }
+  ]
+}

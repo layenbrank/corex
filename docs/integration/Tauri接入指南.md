@@ -102,7 +102,7 @@ corex_ipc::run_directive("hello", input_map)?;
 | `capture.ocr` | OCR |
 | `ui.element.*` | Windows UI 自动化 |
 | `notify.send` | 系统通知 |
-| `run_directive` | 执行完整 YAML 流水线 |
+| `run_directive` | 执行完整 JSON 流水线 |
 
 完整列表：[actions.md](../reference/内置Action.md)
 

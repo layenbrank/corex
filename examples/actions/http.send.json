@@ -1,0 +1,19 @@
+{
+  "name": "action-http-send",
+  "description": "Action: http.send",
+  "permissions": {
+    "network": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "http.send",
+      "params": {
+        "url": "https://httpbin.org/get",
+        "method": "GET",
+        "timeout_ms": 15000
+      },
+      "save_to": "result"
+    }
+  ]
+}

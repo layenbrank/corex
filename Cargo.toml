@@ -6,7 +6,7 @@ members  = ["crates/*", "bins/*", "pdfium"]
 resolver = "2"
 
 [workspace.package]
-version      = "14.0.0"
+version      = "15.0.0"
 edition      = "2024"
 rust-version = "1.95"
 description  = "corex — composable Directive / action runtime"
@@ -43,7 +43,6 @@ fs2 = "0.4"
 # 序列化
 serde      = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-serde_yml  = "0.0.13"
 toml       = "1.1.5"
 
 # JSON Schema 生成（可选；由 `corex-engine` 的 `schema` feature 开启）。

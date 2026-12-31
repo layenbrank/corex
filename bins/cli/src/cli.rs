@@ -34,7 +34,7 @@ pub(crate) enum Commands {
         所以使用插件提供的 Action 的指令会以 `动作未注册` 失败。这类指令请用守护进程\
         （`corex daemon start`，再通过 IPC 调用）。")]
     Run {
-        /// 指令名（不含 .yaml）或 YAML 文件路径；省略则交互挑选
+        /// 指令名（不含 .json）或 JSON 文件路径；省略则交互挑选
         target: Option<String>,
         /// 输入，形式为 KEY=VALUE
         #[arg(short, long = "input", value_name = "KEY=VALUE")]

@@ -406,19 +406,29 @@ mod tests {
 
     #[test]
     fn parse_watch_paths() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    debounce_ms: 500
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "debounce_ms": 500
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         let w = find_watch_trigger(&d.triggers).unwrap().unwrap();
         assert_eq!(w.paths, vec!["./src"]);
         assert_eq!(w.debounce_ms, 500);
@@ -428,36 +438,56 @@ triggers:
 
     #[test]
     fn default_throttle_ms_is_max_debounce_times_two_or_1000() {
-        let yaml_small = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    debounce_ms: 300
+        let yaml_small = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "debounce_ms": 300
+    }
+  ]
+}
 "#;
-        let w = find_watch_trigger(&Directive::from_yaml_str(yaml_small).unwrap().triggers)
+        let w = find_watch_trigger(&Directive::from_json_str(yaml_small).unwrap().triggers)
             .unwrap()
             .unwrap();
         assert_eq!(w.throttle_ms, 1000);
 
-        let yaml_large = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    debounce_ms: 800
+        let yaml_large = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "debounce_ms": 800
+    }
+  ]
+}
 "#;
-        let w = find_watch_trigger(&Directive::from_yaml_str(yaml_large).unwrap().triggers)
+        let w = find_watch_trigger(&Directive::from_json_str(yaml_large).unwrap().triggers)
             .unwrap()
             .unwrap();
         assert_eq!(w.throttle_ms, 1600);
@@ -465,19 +495,29 @@ triggers:
 
     #[test]
     fn reject_cooldown_ms_explicitly() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    cooldown_ms: 1000
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "cooldown_ms": 1000
+    }
+  ]
+}
 "#;
-        let err = Directive::from_yaml_str(yaml).unwrap_err().to_string();
+        let err = Directive::from_json_str(yaml).unwrap_err().to_string();
         assert!(
             err.contains("cooldown_ms") && err.contains("throttle_ms"),
             "expected hard fail mentioning cooldown_ms → throttle_ms, got: {err}"
@@ -486,19 +526,29 @@ triggers:
 
     #[test]
     fn reject_throttle_ms_zero() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    throttle_ms: 0
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "throttle_ms": 0
+    }
+  ]
+}
 "#;
-        let err = Directive::from_yaml_str(yaml).unwrap_err().to_string();
+        let err = Directive::from_json_str(yaml).unwrap_err().to_string();
         assert!(
             err.contains("throttle_ms") && err.contains("大于 0"),
             "expected throttle_ms > 0 error, got: {err}"
@@ -507,18 +557,28 @@ triggers:
 
     #[test]
     fn watch_edges_default_to_debounce_trailing_throttle_both() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ]
+    }
+  ]
+}
 "#;
-        let w = find_watch_trigger(&Directive::from_yaml_str(yaml).unwrap().triggers)
+        let w = find_watch_trigger(&Directive::from_json_str(yaml).unwrap().triggers)
             .unwrap()
             .unwrap();
         assert_eq!(w.debounce, DEBOUNCE_EDGE);
@@ -529,20 +589,30 @@ triggers:
 
     #[test]
     fn parse_watch_edges_case_insensitively() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    debounce: LEADING
-    throttle: both
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "debounce": "LEADING",
+      "throttle": "both"
+    }
+  ]
+}
 "#;
-        let w = find_watch_trigger(&Directive::from_yaml_str(yaml).unwrap().triggers)
+        let w = find_watch_trigger(&Directive::from_json_str(yaml).unwrap().triggers)
             .unwrap()
             .unwrap();
         assert_eq!(w.debounce, Edge::LEADING);
@@ -551,19 +621,29 @@ triggers:
 
     #[test]
     fn reject_unknown_watch_edge() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    throttle: eager
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "throttle": "eager"
+    }
+  ]
+}
 "#;
-        let err = Directive::from_yaml_str(yaml).unwrap_err().to_string();
+        let err = Directive::from_json_str(yaml).unwrap_err().to_string();
         assert!(
             err.contains("watch.throttle") && err.contains("eager"),
             "expected a watch.throttle error naming the bad value, got: {err}"
@@ -587,20 +667,25 @@ triggers:
         for key in ["debounce", "throttle"] {
             for raw in Edge::names() {
                 let yaml = format!(
-                    r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    {key}: {raw}
-"#
+                    r#"{{
+  "name": "t",
+  "steps": [
+    {{
+      "id": "a",
+      "action": "template.render",
+      "params": {{ "template": "ok" }}
+    }}
+  ],
+  "triggers": [
+    {{
+      "type": "watch",
+      "paths": ["./src"],
+      "{key}": "{raw}"
+    }}
+  ]
+}}"#
                 );
-                let w = find_watch_trigger(&Directive::from_yaml_str(&yaml).unwrap().triggers)
+                let w = find_watch_trigger(&Directive::from_json_str(&yaml).unwrap().triggers)
                     .unwrap()
                     .unwrap();
                 let actual = if key == "debounce" {
@@ -615,18 +700,28 @@ triggers:
 
     #[test]
     fn parse_watch_merges_default_excludes() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ]
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         let w = find_watch_trigger(&d.triggers).unwrap().unwrap();
         assert!(w.excludes.iter().any(|e| e.contains(".git")));
         assert!(w.excludes.iter().any(|e| e.contains("node_modules")));
@@ -635,21 +730,34 @@ triggers:
 
     #[test]
     fn parse_watch_immediate_and_poll() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./src"]
-    immediate: true
-    poll: true
-    events: ["create", "modify"]
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ],
+      "immediate": true,
+      "poll": true,
+      "events": [
+        "create",
+        "modify"
+      ]
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         let w = find_watch_trigger(&d.triggers).unwrap().unwrap();
         assert!(w.immediate);
         assert!(w.poll);
@@ -658,18 +766,29 @@ triggers:
 
     #[test]
     fn parse_watch_multi_paths() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./a", "./b"]
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./a",
+        "./b"
+      ]
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         assert_eq!(
             find_watch_trigger(&d.triggers)
                 .unwrap()
@@ -682,56 +801,90 @@ triggers:
 
     #[test]
     fn reject_unknown_trigger_type() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: unknown_trigger
-    keys: "Ctrl+K"
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "unknown_trigger",
+      "keys": "Ctrl+K"
+    }
+  ]
+}
 "#;
-        assert!(Directive::from_yaml_str(yaml).is_err());
+        assert!(Directive::from_json_str(yaml).is_err());
     }
 
     #[test]
     fn watch_and_cron_may_coexist() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: cron
-    expr: "0 9 * * *"
-  - type: watch
-    paths: ["./src"]
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "cron",
+      "expr": "0 9 * * *"
+    },
+    {
+      "type": "watch",
+      "paths": [
+        "./src"
+      ]
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         assert!(find_watch_trigger(&d.triggers).unwrap().is_some());
         assert!(find_cron_trigger(&d.triggers).unwrap().is_some());
     }
 
     #[test]
     fn reject_duplicate_watch_trigger() {
-        let yaml = r#"
-name: t
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["./a"]
-  - type: watch
-    paths: ["./b"]
+        let yaml = r#"{
+  "name": "t",
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "./a"
+      ]
+    },
+    {
+      "type": "watch",
+      "paths": [
+        "./b"
+      ]
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         assert!(find_watch_trigger(&d.triggers).is_err());
     }
 }

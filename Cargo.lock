@@ -869,7 +869,7 @@ dependencies = [
 
 [[package]]
 name = "corex"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -896,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "corex-core"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "corex-daemon"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "corex-engine"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -947,7 +947,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "serde_yml",
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
@@ -959,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "corex-ipc"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "async-trait",
  "corex-core",
@@ -975,19 +974,22 @@ dependencies = [
 
 [[package]]
 name = "corex-mcp"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.23.1",
  "clap",
  "corex-core",
  "corex-engine",
  "corex-ipc",
  "corex-registry",
  "corex-store",
+ "image 0.25.10",
  "rmcp",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -995,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "corex-plugin-sdk"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1003,7 +1005,7 @@ dependencies = [
 
 [[package]]
 name = "corex-registry"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "arboard",
  "async-trait",
@@ -1053,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "corex-store"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "corex-core",
  "corex-engine",
@@ -1067,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "corex-updater"
-version = "14.0.0"
+version = "15.0.0"
 dependencies = [
  "chrono",
  "corex-core",
@@ -3278,19 +3280,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "noyalib"
-version = "0.0.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e493c05128df7a83b9676b709d590e0ebc285c7ed3152bc679668e8c1e506af5"
-dependencies = [
- "indexmap",
- "memchr",
- "rustc-hash",
- "serde",
- "smallvec",
-]
-
-[[package]]
 name = "ntapi"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3583,7 +3572,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
 name = "pdfium"
-version = "14.0.0"
+version = "15.0.0"
 
 [[package]]
 name = "pdfium-render"
@@ -4793,16 +4782,6 @@ dependencies = [
  "form_urlencoded",
  "itoa",
  "ryu",
- "serde",
-]
-
-[[package]]
-name = "serde_yml"
-version = "0.0.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "909764a65f86829ccdb5eea9ab355843aa02c019a7bfd47465092953565caa05"
-dependencies = [
- "noyalib",
  "serde",
 ]
 

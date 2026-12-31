@@ -66,11 +66,6 @@ pub struct HistoryConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DirectivesConfig {
-    /// 首次打开指令库时，把数据目录下 `directives/` 里的 YAML 一次性导入（v12 → v13 的迁移）。
-    ///
-    /// 原文件不删：导入只是把旧的那棵树搬进库，想回到文件形态随时 `corex directive export`。
-    #[serde(default = "default_true")]
-    pub auto_import: bool,
     /// 库是空的时候写入起步指令。
     #[serde(default = "default_true")]
     pub seed: bool,
@@ -78,10 +73,7 @@ pub struct DirectivesConfig {
 
 impl Default for DirectivesConfig {
     fn default() -> Self {
-        Self {
-            auto_import: true,
-            seed: true,
-        }
+        Self { seed: true }
     }
 }
 
@@ -106,7 +98,7 @@ impl Default for HistoryConfig {
 ///
 /// 空 `allow_*` = **不额外白名单**（仍尊重 `disabled_actions` / `strict_permissions`）；
 /// `is_deny_default = true` 时空白名单拒绝 invoke / 按名 run。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct McpConfig {
     /// 允许经 `corex_invoke` 执行的动作 id；空且非 deny-default = 不额外限制。
@@ -118,16 +110,6 @@ pub struct McpConfig {
     /// 为真时：空 `allow_actions` / `allow_directives` 即拒绝对应执行；并禁止 `path` 旁路。
     #[serde(default)]
     pub is_deny_default: bool,
-}
-
-impl Default for McpConfig {
-    fn default() -> Self {
-        Self {
-            allow_actions: Vec::new(),
-            allow_directives: Vec::new(),
-            is_deny_default: false,
-        }
-    }
 }
 
 /// 配置里 `[daemon]` 的 IPC / 锁设置。
@@ -199,10 +181,12 @@ impl Default for LoggingConfig {
 }
 
 /// 来自 `[runtime].ui_profile` 的 UI 自动化预设。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct UiProfilePreset {
     pub selector_depth: usize,
     pub settle_limit: u64,
+    /// 所有 UI / 视觉等待与 `expect` 的超时倍率。
+    pub timeout_scale: f64,
 }
 
 impl UiProfilePreset {
@@ -211,10 +195,12 @@ impl UiProfilePreset {
             "fast" => Self {
                 selector_depth: 5,
                 settle_limit: 2_000,
+                timeout_scale: 0.6,
             },
             "patient" => Self {
                 selector_depth: 12,
                 settle_limit: 0,
+                timeout_scale: 2.0,
             },
             // 向后兼容别名
             "default" | "baseline" | "" => Self::baseline(),
@@ -226,6 +212,7 @@ impl UiProfilePreset {
         Self {
             selector_depth: SELECTOR_DEPTH,
             settle_limit: 0,
+            timeout_scale: 1.0,
         }
     }
 }
@@ -508,6 +495,16 @@ pub struct UiProfileOverrides {
     pub settle_limit: Option<u64>,
 }
 
+/// 快照里的一条元素短引用，供后续 click/set/get 按 `ref` 找回。
+#[derive(Debug, Clone, Default)]
+pub struct UiSnapTarget {
+    pub name: Option<String>,
+    pub automation_id: Option<String>,
+    pub control_type: Option<String>,
+    pub class: Option<String>,
+    pub hwnd: Option<i64>,
+}
+
 /// 一次指令运行内缓存的 UI 自动化范围。
 #[derive(Debug, Clone, Default)]
 pub struct UiSession {
@@ -515,6 +512,10 @@ pub struct UiSession {
     pub scope_title: Option<String>,
     /// `ui.wait` 累积的固定睡眠毫秒数。
     pub settle_ms_used: u64,
+    /// 最近一次 `ui.element.list` 的快照世代；`0` 表示还没有快照。
+    pub snapshot_id: u64,
+    /// 快照级 `ref` → 选择器。下一次 list 会整表替换。
+    pub snapshot_refs: HashMap<String, UiSnapTarget>,
 }
 
 /// 指令 / 流水线运行期间可用的可变状态。
@@ -638,6 +639,29 @@ impl ExecutionContext {
         self.ui_session.scope_title = title;
     }
 
+    /// 用新的元素快照替换旧 `ref` 表，返回本次世代号。
+    pub fn replace_ui_snapshot(&mut self, refs: HashMap<String, UiSnapTarget>) -> u64 {
+        self.ui_session.snapshot_id = self.ui_session.snapshot_id.saturating_add(1);
+        self.ui_session.snapshot_refs = refs;
+        self.ui_session.snapshot_id
+    }
+
+    /// 按快照 `ref` 取目标；没有快照或 `ref` 已过期时返回 `ui_stale_ref`。
+    pub fn ui_snapshot_ref(&self, snap_ref: &str) -> Result<&UiSnapTarget, crate::ActionError> {
+        if self.ui_session.snapshot_id == 0 {
+            return Err(crate::ActionError::ui(
+                "ui_stale_ref",
+                "还没有元素快照，请先调用 ui.element.list",
+            ));
+        }
+        self.ui_session.snapshot_refs.get(snap_ref).ok_or_else(|| {
+            crate::ActionError::ui(
+                "ui_stale_ref",
+                format!("快照 ref `{snap_ref}` 已过期或不存在，请重新采集 ui.element.list"),
+            )
+        })
+    }
+
     pub fn add_ui_settle_ms(&mut self, ms: u64) -> Result<(), String> {
         let limit = self.config.ui_settle_limit;
         let next = self.ui_session.settle_ms_used.saturating_add(ms);
@@ -653,6 +677,12 @@ impl ExecutionContext {
     /// `ui.element.*` 的 `selectors[]` 长度上限（来自运行时配置 / 预设）。
     pub fn ui_depth(&self) -> usize {
         self.config.ui_depth()
+    }
+
+    /// 按 `ui_profile` 倍率缩放等待超时，至少 1ms。
+    pub fn scale_ui_timeout_ms(&self, ms: u64) -> u64 {
+        let scale = UiProfilePreset::parse(&self.config.ui_profile).timeout_scale;
+        ((ms as f64) * scale).round().max(1.0) as u64
     }
 
     /// 归并一个并行分支上下文的输出（以及新写入的变量）。
@@ -698,6 +728,18 @@ mod ui_profile_tests {
         let mut cfg = RuntimeConfig::default();
         cfg.ui_profile("patient", UiProfileOverrides::default());
         assert_eq!(cfg.ui_depth(), 12);
+        assert_eq!(UiProfilePreset::parse("patient").timeout_scale, 2.0);
+    }
+
+    #[test]
+    fn timeout_scale_follows_profile() {
+        let mut ctx = ExecutionContext::default();
+        assert_eq!(ctx.scale_ui_timeout_ms(1000), 1000);
+        ctx.config.ui_profile("fast", UiProfileOverrides::default());
+        assert_eq!(ctx.scale_ui_timeout_ms(1000), 600);
+        ctx.config
+            .ui_profile("patient", UiProfileOverrides::default());
+        assert_eq!(ctx.scale_ui_timeout_ms(1000), 2000);
     }
 
     #[test]

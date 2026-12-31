@@ -220,6 +220,7 @@ enum Line {
 }
 
 /// 与 `corex_ipc::ProgressEvent` 同形的落盘形状（engine 不依赖 ipc）。
+#[allow(clippy::enum_variant_names)]
 #[derive(Serialize)]
 #[serde(untagged)]
 enum ProgressWire {

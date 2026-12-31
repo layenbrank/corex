@@ -1,0 +1,15 @@
+{
+  "name": "action-ui-window-list",
+  "description": "Action: ui.window.list",
+  "permissions": {
+    "ui": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "ui.window.list",
+      "params": {},
+      "save_to": "result"
+    }
+  ]
+}

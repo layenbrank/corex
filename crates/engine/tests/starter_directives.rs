@@ -51,7 +51,7 @@ fn assets_are_runnable() {
 }
 
 /// 企业 `strict_permissions` 会拒掉「没声明权限」的指令，起步指令得开局就过这道门
-/// （纯 NONE 动作也一样：那类指令必须显式声明一类权限，见 `system-info.yaml`）。
+/// （纯 NONE 动作也一样：那类指令必须显式声明一类权限，见 `system-info.json`）。
 #[test]
 fn assets_are_strict_clean() {
     let reg = registry();

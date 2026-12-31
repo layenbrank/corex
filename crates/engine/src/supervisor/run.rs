@@ -24,7 +24,7 @@ pub async fn supervise_watch_job(
     // 指令优先从库里取：v13 起真相在库，磁盘上的那份可能还是迁移前留下的旧版本。
     let directive = match &io.source {
         Some(source) => source.load(&meta.directive_name)?,
-        None => Directive::from_yaml_file(&meta.directive_path)?,
+        None => Directive::from_json_file(&meta.directive_path)?,
     };
     let engine = WatchEngine::new(data_dir.to_path_buf(), store, runtime.clone(), io.clone());
     let watch_raw = find_watch_trigger(&directive.triggers)?.ok_or_else(|| {
@@ -120,7 +120,7 @@ pub async fn supervise_cron_job(
     // 与 watch 同理：指令以库里的那份为准，文件只是老用法的回退。
     let directive = match &io.source {
         Some(source) => source.load(&meta.directive_name)?,
-        None => Directive::from_yaml_file(&meta.directive_path)?,
+        None => Directive::from_json_file(&meta.directive_path)?,
     };
     let engine = CronEngine::new(
         data_dir.to_path_buf(),

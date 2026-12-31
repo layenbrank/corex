@@ -40,7 +40,7 @@ fn check(path: Option<&Path>, strict: bool) -> Result<()> {
         return check_config();
     };
 
-    let directive = Directive::from_yaml_file(path)?;
+    let directive = Directive::from_json_file(path)?;
     let registry = build_registry();
 
     validate_registered(&registry, &directive)?;
@@ -85,7 +85,7 @@ async fn follow(path: &Path, strict: bool) -> Result<()> {
 
     loop {
         tokio::time::sleep(POLL).await;
-        // 读方走后必须收手，否则 `corex validate --watch x.yaml | head` 永不返回。
+        // 读方走后必须收手，否则 `corex validate --watch x.json | head` 永不返回。
         if is_stdout_closed() {
             return Ok(());
         }

@@ -14,7 +14,8 @@ pub use action::{Action, ActionMeta, ActionStore, Bucket, HashMapStore, ParamSch
 pub use context::{
     DaemonConfig, DirectivesConfig, ExecutionContext, HistoryConfig, LoggingConfig, MAX_PARALLEL,
     McpConfig, PluginConfig, RUNTIME_CONFIG, RuntimeConfig, SELECTOR_DEPTH, UI_PROFILE,
-    UiProfileOverrides, UiProfilePreset, UiSession, UpdateChannel, UpdateConfig, VERSION,
+    UiProfileOverrides, UiProfilePreset, UiSession, UiSnapTarget, UpdateChannel, UpdateConfig,
+    VERSION,
 };
 pub use error::{ActionError, EngineError};
 pub use permission::{PermissionKind, PermissionSet, check_runtime_allowed};

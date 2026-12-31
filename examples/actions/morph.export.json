@@ -1,0 +1,24 @@
+{
+  "name": "action-morph-export",
+  "description": "Action: morph.export",
+  "inputs": [
+    {
+      "name": "pdf_path",
+      "required": true
+    }
+  ],
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "morph.export",
+      "params": {
+        "src": "{{input.pdf_path}}",
+        "dest": "{{env.TEMP}}/corex-morph-export.pdf"
+      },
+      "save_to": "result"
+    }
+  ]
+}

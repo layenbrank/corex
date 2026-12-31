@@ -39,25 +39,17 @@ function writeConfig(dir) {
 function writeDirective(dir, source, target) {
   const directives = path.join(dir, 'directives')
   fs.mkdirSync(directives, { recursive: true })
-  // YAML 里的 Windows 路径得用正斜杠：反斜杠会被当成转义序列。
-  const slash = (value) => value.replaceAll('\\', '/')
-  fs.writeFileSync(
-    path.join(directives, 'probe.yaml'),
-    [
-      'name: probe',
-      'description: 冒烟用',
-      'permissions:',
-      '  filesystem: true',
-      'steps:',
-      '  - id: copy',
-      '    action: file.copy',
-      '    params:',
-      `      from: "${slash(source)}"`,
-      `      to: "${slash(target)}"`,
-      '    save_to: out',
-      ''
-    ].join('\n')
-  )
+  const file = path.join(directives, 'probe.json')
+  const directive = {
+    name: 'probe',
+    description: '冒烟用',
+    permissions: { filesystem: true },
+    steps: [
+      { id: 'copy', action: 'file.copy', params: { from: source, to: target }, save_to: 'out' }
+    ]
+  }
+  fs.writeFileSync(file, JSON.stringify(directive))
+  return file
 }
 
 test('对着真 daemon：发现 → 鉴权 → 目录 → 指令与进度帧 → 收掉', { skip: !DAEMON }, async () => {
@@ -68,10 +60,12 @@ test('对着真 daemon：发现 → 鉴权 → 目录 → 指令与进度帧 →
   const source = path.join(dir, 'big.bin')
   const target = path.join(dir, 'big-copy.bin')
   fs.writeFileSync(source, Buffer.alloc(3 * 1024 * 1024))
-  writeDirective(dir, source, target)
+  const file = writeDirective(dir, source, target)
 
   const client = await connect({
     dataDir: dir,
+    // 显式钉住端点，免得连上本机已在跑的 daemon。
+    endpoint,
     spawn: true,
     spawnTimeoutMs: 20000,
     spawnOptions: { daemonPath: DAEMON, args: ['--config', config] }
@@ -96,7 +90,7 @@ test('对着真 daemon：发现 → 鉴权 → 目录 → 指令与进度帧 →
     assert.equal(copy.input_schema.type, 'object')
 
     const frames = []
-    const result = await client.run('probe', { onProgress: (progress) => frames.push(progress) })
+    const result = await client.run('probe', { file, onProgress: (progress) => frames.push(progress) })
     assert.ok(
       frames.some((frame) => frame.kind === 'step_start'),
       `没收到进度帧: ${frames.length}`

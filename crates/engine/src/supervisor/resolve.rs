@@ -62,20 +62,31 @@ mod tests {
 
     #[test]
     fn resolve_watch_paths_from_variables() {
-        let yaml = r#"
-name: t
-variables:
-  root: "{{env.TEMP}}/watch-root"
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
-triggers:
-  - type: watch
-    paths: ["{{variables.root}}"]
+        let yaml = r#"{
+  "name": "t",
+  "variables": {
+    "root": "{{env.TEMP}}/watch-root"
+  },
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ],
+  "triggers": [
+    {
+      "type": "watch",
+      "paths": [
+        "{{variables.root}}"
+      ]
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         let w = crate::trigger::find_watch_trigger(&d.triggers)
             .unwrap()
             .unwrap();
@@ -86,17 +97,23 @@ triggers:
 
     #[test]
     fn seed_variables_resolves_env() {
-        let yaml = r#"
-name: t
-variables:
-  base: "{{env.TEMP}}/foo"
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
+        let yaml = r#"{
+  "name": "t",
+  "variables": {
+    "base": "{{env.TEMP}}/foo"
+  },
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         let ctx = seed_directive_variables(&d, RuntimeConfig::default()).unwrap();
         let base = ctx.variables.get("base").unwrap();
         assert!(matches!(base, Value::Str(s) if !s.contains("{{")));
@@ -104,18 +121,24 @@ steps:
 
     #[test]
     fn seed_variables_allows_forward_refs() {
-        let yaml = r#"
-name: t
-variables:
-  dist: "{{base}}/out"
-  base: "{{env.TEMP}}/root"
-steps:
-  - id: a
-    action: template.render
-    params:
-      template: ok
+        let yaml = r#"{
+  "name": "t",
+  "variables": {
+    "dist": "{{base}}/out",
+    "base": "{{env.TEMP}}/root"
+  },
+  "steps": [
+    {
+      "id": "a",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ]
+}
 "#;
-        let d = Directive::from_yaml_str(yaml).unwrap();
+        let d = Directive::from_json_str(yaml).unwrap();
         for _ in 0..32 {
             let ctx = seed_directive_variables(&d, RuntimeConfig::default()).unwrap();
             let dist = ctx.variables.get("dist").unwrap().as_str().unwrap();

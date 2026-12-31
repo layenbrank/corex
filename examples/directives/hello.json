@@ -1,0 +1,49 @@
+{
+  "name": "hello",
+  "description": "渲染问候语并写入文件（入门示例）",
+  "version": "1.1",
+  "inputs": [
+    {
+      "name": "who",
+      "description": "问候对象",
+      "required": false,
+      "default": "world"
+    },
+    {
+      "name": "out",
+      "description": "输出文件路径（默认写到系统临时目录）",
+      "required": false,
+      "default": "{{env.TEMP}}/corex-hello.txt"
+    }
+  ],
+  "variables": {
+    "greeting_prefix": "Hello"
+  },
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "greet",
+      "action": "template.render",
+      "params": {
+        "template": "{{ greeting_prefix }}, {{ who }}!",
+        "context": {
+          "greeting_prefix": "{{greeting_prefix}}",
+          "who": "{{input.who}}"
+        }
+      },
+      "save_to": "message"
+    },
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{input.out}}",
+        "content": "{{message}}",
+        "mode": "overwrite",
+        "create_dirs": true
+      }
+    }
+  ]
+}

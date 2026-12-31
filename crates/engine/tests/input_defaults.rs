@@ -7,20 +7,28 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn optional_default_used_in_step_params() {
-    let yaml = r#"
-name: input-default-smoke
-inputs:
-  - name: path
-    required: false
-    default: "C:\\WeChat\\WeChat.exe"
-steps:
-  - id: echo
-    action: template.render
-    params:
-      template: "{{input.path}}"
-    save_to: out
+    let yaml = r#"{
+  "name": "input-default-smoke",
+  "inputs": [
+    {
+      "name": "path",
+      "required": false,
+      "default": "C:\\WeChat\\WeChat.exe"
+    }
+  ],
+  "steps": [
+    {
+      "id": "echo",
+      "action": "template.render",
+      "params": {
+        "template": "{{input.path}}"
+      },
+      "save_to": "out"
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).expect("parse");
+    let directive = Directive::from_json_str(yaml).expect("parse");
     let mut reg = ActionRegistry::new();
     reg.register_builtins();
     let pipeline = Pipeline::new(Arc::new(reg));
@@ -34,19 +42,27 @@ steps:
 
 #[tokio::test]
 async fn empty_string_input_gets_default() {
-    let yaml = r#"
-name: input-default-empty
-inputs:
-  - name: path
-    required: false
-    default: "/fallback"
-steps:
-  - id: echo
-    action: template.render
-    params:
-      template: "{{input.path}}"
+    let yaml = r#"{
+  "name": "input-default-empty",
+  "inputs": [
+    {
+      "name": "path",
+      "required": false,
+      "default": "/fallback"
+    }
+  ],
+  "steps": [
+    {
+      "id": "echo",
+      "action": "template.render",
+      "params": {
+        "template": "{{input.path}}"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).expect("parse");
+    let directive = Directive::from_json_str(yaml).expect("parse");
     let mut reg = ActionRegistry::new();
     reg.register_builtins();
     let pipeline = Pipeline::new(Arc::new(reg));
@@ -61,22 +77,32 @@ steps:
 /// （起步指令 `dir-backup` 的 archive 默认值就靠这条。）
 #[tokio::test]
 async fn default_may_reference_earlier_input() {
-    let yaml = r#"
-name: input-default-chain
-inputs:
-  - name: source
-    required: true
-  - name: archive
-    required: false
-    default: "{{input.source}}.zip"
-steps:
-  - id: echo
-    action: template.render
-    params:
-      template: "{{input.source}} -> {{input.archive}}"
-    save_to: out
+    let yaml = r#"{
+  "name": "input-default-chain",
+  "inputs": [
+    {
+      "name": "source",
+      "required": true
+    },
+    {
+      "name": "archive",
+      "required": false,
+      "default": "{{input.source}}.zip"
+    }
+  ],
+  "steps": [
+    {
+      "id": "echo",
+      "action": "template.render",
+      "params": {
+        "template": "{{input.source}} -> {{input.archive}}"
+      },
+      "save_to": "out"
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).expect("parse");
+    let directive = Directive::from_json_str(yaml).expect("parse");
     let mut reg = ActionRegistry::new();
     reg.register_builtins();
     let pipeline = Pipeline::new(Arc::new(reg));

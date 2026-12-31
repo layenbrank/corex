@@ -50,7 +50,7 @@ pub(crate) fn run(id: Option<&str>, bucket: Option<&str>, json: bool) -> Result<
         outln!("  {}", describe(param));
     }
     outln!("");
-    outln!("步骤片段（粘进 steps:）");
+    outln!("步骤片段（粘进 steps）");
     for line in snippet(&meta) {
         outln!("{line}");
     }
@@ -126,23 +126,38 @@ fn compact(value: &corex_core::Value) -> String {
     }
 }
 
-/// 可直接粘进 `steps:` 的骨架：必填参数留空占位，可选参数注释掉。
+/// 可直接粘进 `steps` 的骨架：必填参数留空占位，可选参数用 JSON 注释行标出。
 fn snippet(meta: &ActionMeta) -> Vec<String> {
-    let mut lines = vec![
-        format!("  - id: {}", short_id(&meta.id)),
-        format!("    action: {}", meta.id),
-        "    params:".to_string(),
-    ];
+    let mut params = serde_json::Map::new();
     for param in &meta.params {
-        let mut row = format!("{}: {}", param.name, placeholder(param.ty));
-        if param.ty == SchemaType::Secret {
-            row.push_str("   # 密钥：用 keyring.get 取值，别写死在 YAML 里");
-        }
         if param.required {
-            lines.push(format!("      {row}"));
-        } else {
-            lines.push(format!("      # {row}"));
+            params.insert(
+                param.name.clone(),
+                serde_json::from_str(placeholder(param.ty)).unwrap_or(serde_json::Value::Null),
+            );
         }
+    }
+    let step = serde_json::json!({
+        "id": short_id(&meta.id),
+        "action": meta.id,
+        "params": params,
+    });
+    let mut lines: Vec<String> = serde_json::to_string_pretty(&step)
+        .unwrap_or_else(|_| "{}".to_string())
+        .lines()
+        .map(str::to_string)
+        .collect();
+    for param in meta.params.iter().filter(|p| !p.required) {
+        let note = if param.ty == SchemaType::Secret {
+            format!(
+                "// {}: {}  密钥：用 keyring.get 取值，别写死在指令里",
+                param.name,
+                placeholder(param.ty)
+            )
+        } else {
+            format!("// {}: {}", param.name, placeholder(param.ty))
+        };
+        lines.push(note);
     }
     lines
 }

@@ -99,7 +99,7 @@ impl CorexHandler {
         }
     }
 
-    async fn call_invoke(&self, args: rmcp::model::JsonObject) -> CallToolResult {
+    pub(crate) async fn call_invoke(&self, args: rmcp::model::JsonObject) -> CallToolResult {
         let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
             return errors::tool_failure(code::INVALID_PARAMS, "缺少必填参数: id");
         };
@@ -112,9 +112,22 @@ impl CorexHandler {
             }
             None => Value::from_json(serde_json::Value::Object(serde_json::Map::new())),
         };
+        let observe = crate::observe::wants_observe(id, &params);
         match self.state.invoke_action(id, params, tools::INVOKE).await {
-            Ok(value) => CallToolResult::structured(value.to_json()),
-            Err(e) => errors::from_anyhow(&e),
+            Ok(value) => {
+                let mut result = CallToolResult::structured(value.to_json());
+                if observe {
+                    self.attach_observation(&mut result, &value).await;
+                }
+                result
+            }
+            Err(e) => {
+                let mut result = errors::from_anyhow(&e);
+                if crate::observe::is_ui_failure(id) {
+                    self.attach_observation(&mut result, &Value::Null).await;
+                }
+                result
+            }
         }
     }
 
@@ -191,10 +204,82 @@ impl CorexHandler {
     }
 }
 
+impl CorexHandler {
+    async fn attach_observation(&self, result: &mut CallToolResult, value: &Value) {
+        let path = if let Some(path) = crate::observe::screenshot_path(value) {
+            path
+        } else {
+            let path = crate::observe::temp_observe_path();
+            let mut params = std::collections::BTreeMap::new();
+            params.insert("to".into(), Value::Str(path.to_string_lossy().into_owned()));
+            if self
+                .state
+                .invoke_action("capture.screenshot", Value::Map(params), tools::INVOKE)
+                .await
+                .is_err()
+            {
+                return;
+            }
+            path
+        };
+        if let Ok(image) = crate::observe::encode_scaled_png(&path) {
+            crate::observe::attach_image(result, &image);
+        }
+    }
+}
+
 fn parse_string_array(value: Option<&serde_json::Value>) -> Option<Vec<String>> {
     value.and_then(|v| v.as_array()).map(|arr| {
         arr.iter()
             .filter_map(|item| item.as_str().map(str::to_string))
             .collect()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::exec::State;
+    use corex_core::RuntimeConfig;
+    use rmcp::model::ContentBlock;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn invoke_screenshot_returns_image_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = State::build(RuntimeConfig::default(), dir.path(), None).unwrap();
+        let handler = CorexHandler {
+            state: Arc::new(state),
+        };
+        let shot = dir.path().join("shot.png");
+        let mut args = rmcp::model::JsonObject::new();
+        args.insert("id".into(), json!("capture.screenshot"));
+        args.insert("params".into(), json!({ "to": shot.to_string_lossy() }));
+        let result = handler.call_invoke(args).await;
+        assert_ne!(result.is_error, Some(true), "{result:?}");
+        let image = result.content.iter().find_map(|block| match block {
+            ContentBlock::Image(img) => Some(img),
+            _ => None,
+        });
+        let image = image.expect("ImageContent");
+        assert_eq!(image.mime_type, "image/png");
+        assert!(!image.data.is_empty());
+        let meta = result
+            .structured_content
+            .as_ref()
+            .and_then(|v| v.get("image"))
+            .expect("image metadata");
+        assert!(meta.get("original_width").is_some());
+        assert!(meta.get("scale").is_some());
+        assert!(meta["width"].as_u64().unwrap() <= 1280);
+        assert!(meta["height"].as_u64().unwrap() <= 1280);
+    }
+
+    #[test]
+    fn catalog_exposes_risk() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = State::build(RuntimeConfig::default(), dir.path(), None).unwrap();
+        let doc = state.find_action("ui.element.click").unwrap();
+        assert!(doc.as_map().unwrap().contains_key("risk"));
+    }
 }

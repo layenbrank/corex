@@ -31,7 +31,7 @@ cargo build -p corex-mcp            # 或 --release
 | `corex_action`     | 单条：完整 `input_schema` + permissions + risk  |
 | `corex_invoke`     | 执行单个动作：`id` + `params`                   |
 | `corex_directives` | 指令库摘要（`names` / `limit`）                 |
-| `corex_directive`  | 单条：`yaml` + `definition`                     |
+| `corex_directive`  | 单条：`json` + `definition`                     |
 | `corex_validate`   | 校验 definition（`strict?`）                    |
 | `corex_run`        | 跑指令：`name` **或** `path`（oneOf）+ `input?` |
 
@@ -150,7 +150,7 @@ corex-mcp --transport http --bind 127.0.0.1 --port 3000
 }
 ```
 
-`--import`：启动时把目录/文件 YAML **导入一次**指令库（等价 `corex directive import`），
+`--import`：启动时把目录/文件 JSON **导入一次**指令库（等价 `corex directive import`），
 不是换指令根。旧别名 `--directives` 仍可用。
 
 ---
@@ -177,6 +177,7 @@ corex-mcp --transport http --bind 127.0.0.1 --port 3000
 ## 相关文档
 
 - [接入总览](./接入总览.md)
+- [破坏性变更 v15](../changelog/破坏性变更-v15.md)
 - [破坏性变更 v14](../changelog/破坏性变更-v14.md)
 - [运行时配置](../guide/运行时配置.md)
 - [退出码与错误码](../reference/退出码与错误码.md)

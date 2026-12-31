@@ -11,12 +11,7 @@ pub fn directive_files(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("读取 {} 失败: {e}", dir.display()))
         .map(|entry| entry.expect("dir entry").path())
-        .filter(|path| {
-            matches!(
-                path.extension().and_then(|e| e.to_str()),
-                Some("yaml") | Some("yml")
-            )
-        })
+        .filter(|path| matches!(path.extension().and_then(|e| e.to_str()), Some("json")))
         .collect();
     found.sort();
     found
@@ -24,7 +19,7 @@ pub fn directive_files(dir: &Path) -> Vec<PathBuf> {
 
 /// 解析一条指令；解析不了说明资产本身写坏了，直接 panic 掉整条用例。
 pub fn parse(path: &Path) -> Directive {
-    Directive::from_yaml_file(path).unwrap_or_else(|e| panic!("解析 {} 失败: {e}", path.display()))
+    Directive::from_json_file(path).unwrap_or_else(|e| panic!("解析 {} 失败: {e}", path.display()))
 }
 
 pub fn walk_steps(

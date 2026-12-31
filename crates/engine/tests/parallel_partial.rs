@@ -13,24 +13,35 @@ fn registry() -> Arc<ActionRegistry> {
 
 #[tokio::test]
 async fn parallel_abort_returns_err() {
-    let yaml = r#"
-name: parallel-abort
-on_error: abort
-steps:
-  - id: fanout
-    max_concurrency: 2
-    parallel:
-      - id: a
-        action: template.render
-        params:
-          template: "A"
-        save_to: a
-      - id: b
-        action: shell.run
-        params:
-          command: "corex-definitely-missing-cmd-xyz"
+    let yaml = r#"{
+  "name": "parallel-abort",
+  "on_error": "abort",
+  "steps": [
+    {
+      "id": "fanout",
+      "max_concurrency": 2,
+      "parallel": [
+        {
+          "id": "a",
+          "action": "template.render",
+          "params": {
+            "template": "A"
+          },
+          "save_to": "a"
+        },
+        {
+          "id": "b",
+          "action": "shell.run",
+          "params": {
+            "command": "corex-definitely-missing-cmd-xyz"
+          }
+        }
+      ]
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -45,24 +56,35 @@ steps:
 
 #[tokio::test]
 async fn parallel_abort_max1_same_as_concurrent() {
-    let yaml = r#"
-name: parallel-abort-max1
-on_error: abort
-steps:
-  - id: fanout
-    max_concurrency: 1
-    parallel:
-      - id: a
-        action: template.render
-        params:
-          template: "A"
-        save_to: a
-      - id: b
-        action: shell.run
-        params:
-          command: "corex-definitely-missing-cmd-xyz"
+    let yaml = r#"{
+  "name": "parallel-abort-max1",
+  "on_error": "abort",
+  "steps": [
+    {
+      "id": "fanout",
+      "max_concurrency": 1,
+      "parallel": [
+        {
+          "id": "a",
+          "action": "template.render",
+          "params": {
+            "template": "A"
+          },
+          "save_to": "a"
+        },
+        {
+          "id": "b",
+          "action": "shell.run",
+          "params": {
+            "command": "corex-definitely-missing-cmd-xyz"
+          }
+        }
+      ]
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -73,24 +95,35 @@ steps:
 
 #[tokio::test]
 async fn parallel_continue_null_for_failed_branch() {
-    let yaml = r#"
-name: parallel-continue
-on_error: continue
-steps:
-  - id: fanout
-    max_concurrency: 2
-    parallel:
-      - id: a
-        action: template.render
-        params:
-          template: "A"
-        save_to: a
-      - id: b
-        action: shell.run
-        params:
-          command: "corex-definitely-missing-cmd-xyz"
+    let yaml = r#"{
+  "name": "parallel-continue",
+  "on_error": "continue",
+  "steps": [
+    {
+      "id": "fanout",
+      "max_concurrency": 2,
+      "parallel": [
+        {
+          "id": "a",
+          "action": "template.render",
+          "params": {
+            "template": "A"
+          },
+          "save_to": "a"
+        },
+        {
+          "id": "b",
+          "action": "shell.run",
+          "params": {
+            "command": "corex-definitely-missing-cmd-xyz"
+          }
+        }
+      ]
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let result = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -112,25 +145,37 @@ steps:
 
 #[tokio::test]
 async fn parallel_permission_denied_not_swallowed_by_continue() {
-    let yaml = r#"
-name: parallel-perm
-on_error: continue
-permissions:
-  notifications: true
-steps:
-  - id: fanout
-    max_concurrency: 2
-    parallel:
-      - id: ok
-        action: template.render
-        params:
-          template: "ok"
-      - id: denied
-        action: shell.run
-        params:
-          command: "true"
+    let yaml = r#"{
+  "name": "parallel-perm",
+  "on_error": "continue",
+  "permissions": {
+    "notifications": true
+  },
+  "steps": [
+    {
+      "id": "fanout",
+      "max_concurrency": 2,
+      "parallel": [
+        {
+          "id": "ok",
+          "action": "template.render",
+          "params": {
+            "template": "ok"
+          }
+        },
+        {
+          "id": "denied",
+          "action": "shell.run",
+          "params": {
+            "command": "true"
+          }
+        }
+      ]
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))

@@ -1,4 +1,4 @@
-//! 指令库本体：SQLite 读写 + YAML 导入导出 + 启动时的一次性迁移。
+//! 指令库本体：SQLite 读写 + JSON 导入导出 + 启动时的一次性迁移。
 
 use super::error::StoreError;
 use super::record::{
@@ -94,8 +94,6 @@ pub fn validate_name(name: &str) -> Result<(), StoreError> {
 /// 启动时要做的几件额外的事。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BootstrapOptions {
-    /// 把旧数据目录里的 YAML 一次性导入（v12 → v13 的迁移）。
-    pub is_auto_import: bool,
     /// 空库时写入起步指令（与 v12「空指令目录写起步指令」同一套内容）。
     pub is_seed: bool,
     /// 旧版 JSONL 执行账本的位置（`[history] file`）；`Some` 时一次性导入。
@@ -108,7 +106,6 @@ pub struct BootstrapOptions {
 impl Default for BootstrapOptions {
     fn default() -> Self {
         Self {
-            is_auto_import: true,
             is_seed: true,
             history_jsonl: None,
         }
@@ -133,7 +130,6 @@ impl BootstrapOptions {
     /// 「旧目录在哪、旧账本在哪、要不要播种」的话，同一台机器上换条命令启动就会迁移出两样结果。
     pub fn from_config(data_dir: &Path, config: &corex_core::RuntimeConfig) -> Self {
         Self {
-            is_auto_import: config.directives.auto_import,
             is_seed: config.directives.seed,
             history_jsonl: legacy_ledger(data_dir, config),
         }
@@ -356,9 +352,7 @@ impl DirectiveStore {
         };
 
         // 不是改名（或旧行本来就不在库里）时分组与来源留空、可见；命中已有行时 `ON CONFLICT` 不碰元信息列。
-        let (folder, source, visible_flag) = carried
-            .map(|(folder, source, visible)| (folder, source, visible))
-            .unwrap_or((None, None, 1));
+        let (folder, source, visible_flag) = carried.unwrap_or((None, None, 1));
         tx.execute(
             "INSERT INTO directives (name, folder, source, definitionJson, visible, createdAt, updatedAt) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
@@ -397,11 +391,11 @@ impl DirectiveStore {
     }
 
     /// 一条指令的规范化 YAML（导出用）。
-    pub fn export_yaml(&self, name: &str) -> Result<String, StoreError> {
-        Ok(self.fetch(name)?.yaml)
+    pub fn export_json(&self, name: &str) -> Result<String, StoreError> {
+        Ok(self.fetch(name)?.json)
     }
 
-    /// 把库里全部指令导出成一个 YAML 目录（`<out>/<名字>.yaml`），返回写下的文件路径。
+    /// 把库里全部指令导出成一个 JSON 目录（`<out>/<名字>.json`），返回写下的文件路径。
     ///
     /// 默认不覆盖已有文件：旧版的指令目录往往还在原地，一次手滑的导出不该把用户原来的
     /// 文件盖掉。要覆盖得显式说（`is_overwrite`）。
@@ -409,13 +403,13 @@ impl DirectiveStore {
         std::fs::create_dir_all(out)?;
         let mut written = Vec::new();
         for meta in self.metas()? {
-            let path = out.join(format!("{}.yaml", meta.name));
+            let path = out.join(format!("{}.json", meta.name));
             if path.exists() && !is_overwrite {
                 warn!(path = %path.display(), "已存在，跳过导出");
                 continue;
             }
-            let yaml = self.export_yaml(&meta.name)?;
-            std::fs::write(&path, yaml)?;
+            let json = self.export_json(&meta.name)?;
+            std::fs::write(&path, json)?;
             written.push(path);
         }
         Ok(written)
@@ -616,7 +610,7 @@ impl DirectiveStore {
         validate: Validator<'_>,
     ) -> Result<ImportEntry, StoreError> {
         let fallback = file_stem(path);
-        let definition = match Directive::from_yaml_str(text) {
+        let definition = match Directive::from_json_str(text) {
             Ok(definition) => definition,
             Err(error) => {
                 return Ok(ImportEntry {
@@ -686,7 +680,7 @@ impl DirectiveStore {
         validate: Validator<'_>,
     ) -> Result<ImportReport, StoreError> {
         let mut files = Vec::new();
-        collect_yaml_files(dir, &mut files)?;
+        collect_json_files(dir, &mut files)?;
         files.sort();
 
         let mut report = ImportReport::default();
@@ -710,7 +704,7 @@ impl DirectiveStore {
 
         let mut written = Vec::new();
         for (name, yaml) in corex_engine::starter::entries() {
-            match Directive::from_yaml_str(yaml) {
+            match Directive::from_json_str(yaml) {
                 Ok(definition) => {
                     self.put(name, &definition, None, None, true)?;
                     written.push((*name).to_owned());
@@ -733,7 +727,7 @@ impl DirectiveStore {
     pub fn seed_system(&self) -> Result<Vec<String>, StoreError> {
         let mut written = Vec::new();
         for (name, yaml) in corex_engine::system::directives() {
-            match Directive::from_yaml_str(yaml) {
+            match Directive::from_json_str(yaml) {
                 Ok(definition) => {
                     self.put(name, &definition, None, None, false)?;
                     written.push((*name).to_owned());
@@ -751,27 +745,10 @@ impl DirectiveStore {
     pub fn open_in_data_dir(
         data_dir: &Path,
         opts: BootstrapOptions,
-        validate: Validator<'_>,
+        _validate: Validator<'_>,
     ) -> Result<(Self, BootstrapReport), StoreError> {
         let store = Self::open(&database_path(data_dir))?;
         let mut report = BootstrapReport::default();
-
-        if opts.is_auto_import {
-            let legacy = data_dir.join("directives");
-            report.legacy = store.import_legacy_dir(&legacy, validate)?;
-            if let Some(imported) = &report.legacy
-                && !imported.entries.is_empty()
-            {
-                info!(
-                    dir = %legacy.display(),
-                    created = imported.created(),
-                    updated = imported.updated(),
-                    skipped = imported.skipped(),
-                    failed = imported.failed(),
-                    "已把旧指令目录导入指令库"
-                );
-            }
-        }
 
         if opts.is_seed {
             report.seeded = store.seed_starters()?;
@@ -901,7 +878,7 @@ impl RawRow {
 
     fn into_record(self) -> Result<DirectiveRecord, StoreError> {
         let definition = decode(&self.json)?;
-        let yaml = definition.to_yaml_str().map_err(StoreError::from)?;
+        let json = definition.to_json_str().map_err(StoreError::from)?;
         Ok(DirectiveRecord {
             name: self.name,
             folder: self.folder,
@@ -910,7 +887,7 @@ impl RawRow {
             created_at_ms: to_ms(self.created_at_ms),
             updated_at_ms: to_ms(self.updated_at_ms),
             definition,
-            yaml,
+            json,
         })
     }
 }
@@ -964,20 +941,20 @@ fn file_stem(path: &Path) -> String {
         .to_owned()
 }
 
-/// 递归收集 `*.yaml` / `*.yml`；目录不存在就是空列表（新装环境本来就没有）。
-fn collect_yaml_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), StoreError> {
+/// 递归收集 `*.json`；目录不存在就是空列表（新装环境本来就没有）。
+fn collect_json_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), StoreError> {
     if !dir.is_dir() {
         return Ok(());
     }
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
-            collect_yaml_files(&path, found)?;
+            collect_json_files(&path, found)?;
             continue;
         }
         if matches!(
             path.extension().and_then(|extension| extension.to_str()),
-            Some("yaml") | Some("yml")
+            Some("json")
         ) {
             found.push(path);
         }

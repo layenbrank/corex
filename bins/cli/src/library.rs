@@ -139,8 +139,8 @@ impl Library {
             .map_err(EngineError::from)?)
     }
 
-    pub(crate) fn export_yaml(&self, name: &str) -> Result<String> {
-        Ok(self.store.export_yaml(name).map_err(EngineError::from)?)
+    pub(crate) fn export_json(&self, name: &str) -> Result<String> {
+        Ok(self.store.export_json(name).map_err(EngineError::from)?)
     }
 
     pub(crate) fn export_dir(&self, out: &Path, is_overwrite: bool) -> Result<Vec<PathBuf>> {
@@ -152,12 +152,12 @@ impl Library {
 
     /// 按名或按路径取一条指令。
     ///
-    /// 顺序是「文件 → 库 → 回退目录」：调用方明确给的路径（`corex run ./x.yaml`）应当照跑，
+    /// 顺序是「文件 → 库 → 回退目录」：调用方明确给的路径（`corex run ./x.json`）应当照跑，
     /// 其余一律以库为准。回退只为 `examples/` 这类演示留一条只读的路。
     pub(crate) fn find(&self, target: &str, dir: Option<&Path>) -> Result<Located> {
         if let Some(path) = existing_file(target) {
             return Ok(Located {
-                directive: Directive::from_yaml_file(&path)?,
+                directive: Directive::from_json_file(&path)?,
                 file: Some(path),
             });
         }
@@ -174,7 +174,7 @@ impl Library {
         }
         if let Some((path, _)) = self.find_file(target, dir)? {
             return Ok(Located {
-                directive: Directive::from_yaml_file(&path)?,
+                directive: Directive::from_json_file(&path)?,
                 file: Some(path),
             });
         }
@@ -213,7 +213,7 @@ impl Library {
         for base in [dir, Some(Path::new(EXAMPLES))] {
             let Some(base) = base else { continue };
             let is_example = base == Path::new(EXAMPLES);
-            for (name, file) in yaml_files(base)? {
+            for (name, file) in json_files(base)? {
                 // 库里已经有一条同名指令时以库为准：用户自己那份不该被演示遮住。
                 if !found.iter().any(|named| named.name == name) {
                     found.push(Named {
@@ -238,7 +238,7 @@ impl Library {
         Ok(fuzzy::nearest(target, &names))
     }
 
-    /// 回退目录里的同名 YAML；返回文件与它所在的根目录。
+    /// 回退目录里的同名 JSON；返回文件与它所在的根目录。
     pub(crate) fn find_file(
         &self,
         target: &str,
@@ -246,11 +246,9 @@ impl Library {
     ) -> Result<Option<(PathBuf, PathBuf)>> {
         for base in [dir, Some(Path::new(EXAMPLES))] {
             let Some(base) = base else { continue };
-            for ext in ["yaml", "yml"] {
-                let path = base.join(format!("{target}.{ext}"));
-                if path.is_file() {
-                    return Ok(Some((path, base.to_path_buf())));
-                }
+            let path = base.join(format!("{target}.json"));
+            if path.is_file() {
+                return Ok(Some((path, base.to_path_buf())));
             }
         }
         Ok(None)
@@ -263,18 +261,15 @@ fn existing_file(target: &str) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// 一个目录里的 `*.yaml` / `*.yml`（不递归）；目录不存在就是空列表。
-fn yaml_files(base: &Path) -> Result<Vec<(String, PathBuf)>> {
+/// 一个目录里的 `*.json`（不递归）；目录不存在就是空列表。
+fn json_files(base: &Path) -> Result<Vec<(String, PathBuf)>> {
     let mut found = Vec::new();
     if !base.is_dir() {
         return Ok(found);
     }
     for entry in std::fs::read_dir(base)? {
         let path = entry?.path();
-        if !matches!(
-            path.extension().and_then(|ext| ext.to_str()),
-            Some("yaml") | Some("yml")
-        ) {
+        if !matches!(path.extension().and_then(|ext| ext.to_str()), Some("json")) {
             continue;
         }
         let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) else {

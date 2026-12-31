@@ -131,10 +131,10 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 | `ping`            | `id`，`auth_token`                                       | 探活                                           |
 | `shutdown`        | `id`，`auth_token`                                       | 优雅退出 daemon                                |
 | `directives` | `id`，`auth_token`                                       | 列出指令库里的指令（`{name, folder, source, updated_at_ms, bucket, summary, last_run?}[]`） |
-| `read_directive`  | `id`，`auth_token`，`name`                               | 读一条指令的规范化 YAML 与模型                 |
+| `read_directive`  | `id`，`auth_token`，`name`                               | 读一条指令的规范化 JSON 与模型                 |
 | `save_directive`  | `id`，`auth_token`，`name`，`definition`，`original_name?` | 校验后入库，并回规范化之后的那份（`original_name` 不同即改名） |
 | `delete_directive`| `id`，`auth_token`，`name`                               | 删掉一条指令                                   |
-| `import_directives`| `id`，`auth_token`，`path`，`folder?`，`overwrite?`，`dry_run?` | 从 YAML 文件或目录导入                |
+| `import_directives`| `id`，`auth_token`，`path`，`folder?`，`overwrite?`，`dry_run?` | 从 JSON 文件或目录导入                |
 | `list_runs`       | `id`，`auth_token`，`name?`，`limit?`                    | 最近的执行记录（新 → 旧），可按指令过滤        |
 | `list_actions`    | `id`，`auth_token`                                       | 动作目录文档（参数表、权限与 `inputSchema`）   |
 | `jobs`            | `id`，`auth_token`，`kind?`                              | cron / watch 作业（`kind` 缺省则两族都列）     |
@@ -142,7 +142,7 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 | `stop_job`        | `id`，`auth_token`，`kind`，`name`，`force?`             | 停止作业；`force` 杀进程树                     |
 | `restart_job`     | `id`，`auth_token`，`kind`，`name`                       | 先停再起                                       |
 | `send_job`        | `id`，`auth_token`，`kind`，`name`，`command`            | 控制消息：`run-now` / `status` / `stop` / `stop-force` |
-| `run_directive`   | `id`，`auth_token`，`name`，`input?`，`path?`，`stream?` | 按名运行指令库里的指令，或直接给一份 ad-hoc YAML 路径 |
+| `run_directive`   | `id`，`auth_token`，`name`，`input?`，`path?`，`stream?` | 按名运行指令库里的指令，或直接给一份 ad-hoc JSON 路径 |
 | `invoke`          | `id`，`auth_token`，`action`，`params?`，`stream?`       | 按 ID 调用单个 Action                          |
 
 ### `list_actions` 的动作目录
@@ -156,7 +156,7 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
   "type": "ok",
   "id": 2,
   "data": {
-    "version": "14.0.0",
+    "version": "15.0.0",
     "count": 80,
     "bucket": null,
     "actions": [
@@ -195,7 +195,7 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 
 ### 指令的列 / 读 / 写 / 删 / 导入
 
-宿主编辑器要展示并改指令，但**不该自己拼路径，也不该自己解析 YAML**：写出去的格式（键序、
+宿主编辑器要展示并改指令，但**不该自己拼路径，也不该自己解析 JSON**：写出去的格式（键序、
 哪些默认值该省）只有引擎一份，解析口径也是。指令住在指令库里
 （`<数据目录>/corex.db`，见 [破坏性变更 v13](../changelog/破坏性变更-v13.md)），
 所以这些请求里**没有目录参数**：分组是条目自己的 `folder` 字段。
@@ -203,8 +203,8 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 | 请求                | 字段                                                            | 回什么                                                     |
 | ------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
 | `directives`   | `id`，`auth_token`                                              | `{name, folder, source, updated_at_ms, bucket, summary, last_run?}[]`，按名字排序 |
-| `read_directive`    | `id`，`auth_token`，`name`                                      | `{name, folder, source, created_at_ms, updated_at_ms, yaml, definition}` |
-| `save_directive`    | `id`，`auth_token`，`name`，`definition`，`original_name?`       | 同上，但 `yaml` 是**刚写下去**的那一份                      |
+| `read_directive`    | `id`，`auth_token`，`name`                                      | `{name, folder, source, created_at_ms, updated_at_ms, json, definition}` |
+| `save_directive`    | `id`，`auth_token`，`name`，`definition`，`original_name?`       | 同上，但 `json` 是**刚写下去**的那一份                      |
 | `delete_directive`  | `id`，`auth_token`，`name`                                      | `{name}`                                                   |
 | `import_directives` | `id`，`auth_token`，`path`，`folder?`，`overwrite?`，`dry_run?`  | `{entries[], created, updated, skipped, failed}`            |
 
@@ -213,7 +213,7 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
   {
     "name": "hello",
     "folder": "pack",
-    "source": "C:\\work\\yaml\\pack\\hello.yaml",
+    "source": "C:\\work\\json\\pack\\hello.json",
     "updated_at_ms": 1763818203123,
     "bucket": "data",
     "summary": {
@@ -231,7 +231,7 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 | 字段                   | 说明                                                                                                         |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `folder`               | 分组（自由文本）。导入目录时取相对子目录；库里新建的、以及没分组的条目为 `null`                              |
-| `source`               | 导入来源（原 YAML 路径），只为对账与显示；库里新建的为 `null`                                                |
+| `source`               | 导入来源（原 JSON 路径），只为对账与显示；库里新建的为 `null`                                                |
 | `updated_at_ms`        | 最后一次写库的时间（unix 毫秒），宿主显示「什么时候改的」用它                                                |
 | `bucket`               | 指令的分类，取 `system` / `network` / `data` / `ui` / `logic` / `plugin`；没写或**解析不了**时为 `null`      |
 | `summary`              | 画卡片用的元信息；**模型解析不了时为 `null`**                                                                |
@@ -256,8 +256,8 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 
 宿主可盯这份文件把触发运行接到终端；与 IPC `run_directive` 的 `event` 帧词汇一致。
 | `last_run`             | 最近一次执行（`ok` / `duration_ms` / `error` / `run_count` / `failed_count`）；没跑过时不出现                |
-| `yaml`                 | 引擎序列化出来的**规范文档**，供宿主展示与「保留自己没改的字段」                                             |
-| `definition`           | 解析后的 `Directive`（[指令 DSL](指令YAML.md)）；宿主编辑的就是它，改完原样交回 `save_directive`             |
+| `json`                 | 引擎序列化出来的**规范文档**，供宿主展示与「保留自己没改的字段」                                             |
+| `definition`           | 解析后的 `Directive`（[指令 DSL](指令JSON.md)）；宿主编辑的就是它，改完原样交回 `save_directive`             |
 
 `bucket` 与 `summary` 得先解析模型才知道，所以**解析不了的条目照样列出来**（编辑器要靠它把
 条目打开去修），只是两者都为 `null`。列一次库就把 `summary` 一起算出来，宿主画卡片不必把每条
@@ -268,7 +268,7 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 
 `save_directive` 会先过「动作是否注册」与「权限声明够不够」两道门，再写库：**被拒时一行都不写**
 （模型解析不了 / 动作没注册 / 名字不是裸名 → 400，权限不够 → 403）。回给宿主的是规范化后的
-`yaml` 与落库后的元信息，两者与 `read_directive` 读回来的完全一致。
+`json` 与落库后的元信息，两者与 `read_directive` 读回来的完全一致。
 
 `original_name` 与 `name` 不同就是**改名**：库在一个事务里删旧键、写新键，并沿用 `folder` /
 `source`。目标名字已被占用时回 **409**，此时两边都保持原样——不会出现「两个名字各有一半」。
@@ -279,9 +279,9 @@ CLI / 宿主 / SDK 侧的 token 解析顺序（一处实现：`corex_ipc::find_t
 ```json
 {
   "entries": [
-    { "name": "hello", "path": "C:\\work\\yaml\\hello.yaml", "status": "created" },
-    { "name": "old", "path": "C:\\work\\yaml\\old.yaml", "status": "skipped" },
-    { "name": "broken", "path": "C:\\work\\yaml\\broken.yaml", "status": "failed",
+    { "name": "hello", "path": "C:\\work\\json\\hello.json", "status": "created" },
+    { "name": "old", "path": "C:\\work\\json\\old.json", "status": "skipped" },
+    { "name": "broken", "path": "C:\\work\\json\\broken.json", "status": "failed",
       "error": "解析失败: expected ']', found <eof>" }
   ],
   "created": 1, "updated": 0, "skipped": 1, "failed": 1
@@ -473,7 +473,7 @@ v13 起指令住在库里，`directives` / `read_directive` / `save_directive` �
 ## 相关文档
 
 - [actions.md](内置Action.md) — Action ID
-- [directive-yaml.md](指令YAML.md) — Directive DSL
+- [directive-json.md](指令JSON.md) — Directive DSL
 - [数据目录与状态文件](数据目录与状态文件.md) — `endpoint.json` / `token` 文件的生命周期
 - [退出码与错误码](退出码与错误码.md) — `RpcError` 码与 CLI 退出码的对应
 - [integration/Tauri接入指南.md](../integration/Tauri接入指南.md) — Sidecar 客户端

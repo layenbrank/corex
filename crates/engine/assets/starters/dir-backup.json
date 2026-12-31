@@ -1,0 +1,43 @@
+{
+  "name": "dir-backup",
+  "bucket": "data",
+  "description": "把一个目录打包成 zip（默认放在它旁边）",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "source",
+      "description": "要打包的目录",
+      "required": true
+    },
+    {
+      "name": "archive",
+      "description": "输出 zip 路径",
+      "required": false,
+      "default": "{{input.source}}.zip"
+    }
+  ],
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "compress",
+      "action": "compression.compress",
+      "params": {
+        "from": "{{input.source}}",
+        "to": "{{input.archive}}",
+        "format": "zip",
+        "level": 6
+      },
+      "save_to": "archive"
+    },
+    {
+      "id": "summary",
+      "action": "template.render",
+      "params": {
+        "template": "已打包 {{ input.source }} → {{ archive }}"
+      },
+      "save_to": "summary"
+    }
+  ]
+}

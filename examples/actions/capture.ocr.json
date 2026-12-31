@@ -1,0 +1,18 @@
+{
+  "name": "action-capture-ocr",
+  "description": "Action: capture.ocr",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "demo",
+      "action": "capture.ocr",
+      "params": {
+        "file": "{{env.TEMP}}/corex-action-screenshot.png",
+        "language": "en-US"
+      },
+      "save_to": "result"
+    }
+  ]
+}

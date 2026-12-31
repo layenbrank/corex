@@ -16,7 +16,7 @@ pub struct DirectiveMeta {
     pub name: String,
     /// 分组（自由文本；导入时取相对子目录）。`None` = 未分组。
     pub folder: Option<String>,
-    /// 导入来源（YAML 路径）；库里新建的没有。
+    /// 导入来源（JSON 路径）；库里新建的没有。
     pub source: Option<String>,
     /// 是否出现在用户指令列表；预配置系统指令可为 `false`，仍可按名执行。
     pub visible: bool,
@@ -42,7 +42,7 @@ pub struct DirectiveSummary {
     pub has_watch: bool,
 }
 
-/// 一条指令的完整记录：模型 + 由模型序列化出的规范化 YAML。
+/// 一条指令的完整记录：模型 + 由模型序列化出的规范化 JSON。
 #[derive(Debug, Clone)]
 pub struct DirectiveRecord {
     pub name: String,
@@ -53,8 +53,8 @@ pub struct DirectiveRecord {
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
     pub definition: Directive,
-    /// 规范化 YAML：只给展示与导出用。宿主不要把它当输入再拼一遍——写盘格式只有引擎一份。
-    pub yaml: String,
+    /// 规范化 JSON：只给展示与导出用。宿主不要把它当输入再拼一遍——写盘格式只有引擎一份。
+    pub json: String,
 }
 /// 导入开关。
 #[derive(Debug, Clone, Default)]

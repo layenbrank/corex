@@ -12,10 +12,7 @@ all-features = false
 yanked = "warn"
 # 仅当无人维护的公告直接命中工作区 crate 时才失败。
 unmaintained = "workspace"
-ignore = [
-  # 目前是工作区直接依赖；迁移 YAML 相关 crate 属于独立的产品变更。
-  { id = "RUSTSEC-2025-0068", reason = "serde_yml is the current directive YAML stack; tracked for future migration to a maintained fork (e.g. serde_norway)" },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.8

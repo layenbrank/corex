@@ -6,6 +6,17 @@
           "description": "动作 id，如 `shell.run`、`file.write`。",
           "type": "string"
         },
+        "expect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "动作成功后的后置断言；超时则本步失败。"
+        },
         "id": {
           "type": "string"
         },
@@ -21,11 +32,13 @@
         },
         "params": true,
         "retry": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetrySpec"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "save_to": {
@@ -182,6 +195,110 @@
       ],
       "description": "`when` / `if` 用的布尔 / 比较条件。"
     },
+    "ExpectElement": {
+      "properties": {
+        "automation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "control_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hwnd": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selectors": true,
+        "state": {
+          "default": "present",
+          "type": "string"
+        },
+        "title_contains": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ExpectSpec": {
+      "description": "动作成功后要在超时窗口内成立的条件。",
+      "properties": {
+        "changed": true,
+        "element": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectElement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "match": true,
+        "poll_interval_ms": {
+          "default": 200,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stable": true,
+        "timeout_ms": {
+          "default": 5000,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ExpectWindow": {
+      "properties": {
+        "hwnd": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "default": "present",
+          "type": "string"
+        },
+        "title_contains": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "IfStep": {
       "properties": {
         "else": {
@@ -270,7 +387,7 @@
       "type": "object"
     },
     "Permissions": {
-      "description": "指令可能需要的声明权限。\n\n当**所有**标志都为 false（YAML 省略或为空）时，该指令被视为\n不设限（allow-all），以兼容简单指令的既有行为。\n一旦任一标志为 `true`，未声明的类别即被拒绝。",
+      "description": "指令可能需要的声明权限。\n\n当**所有**标志都为 false（JSON 省略或为空）时，该指令被视为\n不设限（allow-all），以兼容简单指令的既有行为。\n一旦任一标志为 `true`，未声明的类别即被拒绝。",
       "properties": {
         "capture": {
           "default": false,
@@ -370,6 +487,45 @@
         "steps"
       ],
       "type": "object"
+    },
+    "RetryPolicy": {
+      "properties": {
+        "backoff_ms": {
+          "default": 200,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_attempts": {
+          "default": 2,
+          "description": "含首次在内的最多尝试次数。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on_error_codes": {
+          "description": "仅这些错误码可重试；空表示除权限拒绝外都可重试。",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "RetrySpec": {
+      "anyOf": [
+        {
+          "description": "旧写法：失败后再试 N 次。",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/RetryPolicy"
+        }
+      ],
+      "description": "步骤重试：兼容旧的整数次数，以及带错误码过滤的策略对象。"
     },
     "Step": {
       "anyOf": [
@@ -522,7 +678,7 @@
   },
   "$id": "https://corex.local/schemas/directive.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "YAML directive document executed by corex-engine",
+  "description": "JSON directive document executed by corex-engine",
   "properties": {
     "bucket": {
       "anyOf": [

@@ -1,0 +1,15 @@
+{
+  "name": "action-codec-url-encode",
+  "description": "Action: codec.url.encode",
+  "steps": [
+    {
+      "id": "demo",
+      "action": "codec.url.encode",
+      "params": {
+        "input": "分片 上传",
+        "mode": "component"
+      },
+      "save_to": "result"
+    }
+  ]
+}

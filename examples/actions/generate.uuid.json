@@ -1,0 +1,15 @@
+{
+  "name": "action-generate-uuid",
+  "description": "Action: generate.uuid",
+  "steps": [
+    {
+      "id": "demo",
+      "action": "generate.uuid",
+      "params": {
+        "count": 2,
+        "uppercase": false
+      },
+      "save_to": "result"
+    }
+  ]
+}

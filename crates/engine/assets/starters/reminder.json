@@ -1,0 +1,41 @@
+{
+  "name": "reminder",
+  "bucket": "ui",
+  "description": "往桌面推一条通知",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "title",
+      "description": "通知标题",
+      "required": false,
+      "default": "corex 提醒"
+    },
+    {
+      "name": "text",
+      "description": "通知正文",
+      "required": false,
+      "default": "这条通知由起步指令 reminder 发出。"
+    }
+  ],
+  "permissions": {
+    "notifications": true
+  },
+  "steps": [
+    {
+      "id": "ping",
+      "action": "notify.send",
+      "params": {
+        "summary": "{{input.title}}",
+        "body": "{{input.text}}"
+      }
+    },
+    {
+      "id": "summary",
+      "action": "template.render",
+      "params": {
+        "template": "已通知：{{ input.title }} — {{ input.text }}"
+      },
+      "save_to": "summary"
+    }
+  ]
+}

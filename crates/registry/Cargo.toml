@@ -91,7 +91,7 @@ act-exec = ["win32-process", "dep:encoding_rs"]
 act-bootstrap = []
 act-codec = ["dep:base64", "dep:md-5", "dep:percent-encoding"]
 act-scan = ["dep:sysinfo"]
-act-capture = ["dep:image", "dep:base64", "dep:screenshots", "winrt-ocr"]
+act-capture = ["dep:image", "dep:base64", "dep:screenshots", "winrt-ocr", "win32-base"]
 act-morph = [
   "dep:lopdf",
   "dep:base64",
@@ -112,6 +112,8 @@ act-ui = [
   "windows/Win32_System_LibraryLoader",
   "windows/Win32_UI_HiDpi",
   "windows/Win32_UI_Input_KeyboardAndMouse",
+  "windows/Win32_System_Threading",
+  "windows/Win32_System_SystemInformation",
 ]
 act-sys = [
   "win32-base",
@@ -170,7 +172,7 @@ rust_xlsxwriter = { workspace = true, optional = true }
 screenshots   = { version = "0.8", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-uiautomation = { version = "0.25", optional = true }
+uiautomation = { version = "0.25", optional = true, features = ["event"] }
 windows      = { workspace = true, optional = true }
 
 [dev-dependencies]

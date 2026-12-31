@@ -8,6 +8,7 @@
 mod errors;
 mod exec;
 mod handler;
+mod observe;
 mod tools;
 
 use std::net::SocketAddr;

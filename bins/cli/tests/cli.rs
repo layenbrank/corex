@@ -60,8 +60,8 @@ fn actions_are_printed_on_stdout() {
 #[test]
 fn malformed_directive_is_a_usage_error() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let path = dir.path().join("broken.yaml");
-    std::fs::write(&path, "steps: [this is not a mapping\n").expect("write fixture");
+    let path = dir.path().join("broken.json");
+    std::fs::write(&path, "{").expect("write fixture");
 
     let out = run(&["validate", path.to_str().expect("utf-8 path")]);
     assert_eq!(
@@ -183,20 +183,23 @@ fn misused_flag_is_a_usage_error() {
 fn policy_refusals_report_denied() {
     let dir = tempfile::tempdir().expect("temp dir");
     // 声明了一个步骤并不需要的类别，于是 `file.write` 没被覆盖。
-    let yaml = dir.path().join("too-wide.yaml");
+    let yaml = dir.path().join("too-wide.json");
     std::fs::write(
         &yaml,
-        concat!(
-            "name: too-wide\n",
-            "permissions:\n",
-            "  network: true\n",
-            "steps:\n",
-            "  - id: write\n",
-            "    action: file.write\n",
-            "    params:\n",
-            "      path: \"{{env.TEMP}}/corex-policy-probe.txt\"\n",
-            "      content: hi\n",
-        ),
+        r#"{
+  "name": "too-wide",
+  "permissions": { "network": true },
+  "steps": [
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{env.TEMP}}/corex-policy-probe.txt",
+        "content": "hi"
+      }
+    }
+  ]
+}"#,
     )
     .expect("write fixture");
     let yaml = yaml.to_str().expect("utf-8 path");
@@ -242,28 +245,32 @@ fn missing_directive_is_a_usage_error() {
 /// 写一条指令的临时夹具，返回 (目录, yaml 路径)。
 fn directive(name: &str, body: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
-    let path = dir.path().join(format!("{name}.yaml"));
+    let path = dir.path().join(format!("{name}.json"));
     std::fs::write(&path, body).expect("write fixture");
     (dir, path)
 }
 
 /// 两步骤的最小指令：第一步渲染，第二步把结果写进临时目录。
-const TWO_STEPS: &str = concat!(
-    "name: probe\n",
-    "permissions:\n",
-    "  filesystem: true\n",
-    "steps:\n",
-    "  - id: render\n",
-    "    action: template.render\n",
-    "    params:\n",
-    "      template: \"hi\"\n",
-    "    save_to: message\n",
-    "  - id: write\n",
-    "    action: file.write\n",
-    "    params:\n",
-    "      path: \"{{env.TEMP}}/corex-cli-test.txt\"\n",
-    "      content: \"{{message}}\"\n",
-);
+const TWO_STEPS: &str = r#"{
+  "name": "probe",
+  "permissions": { "filesystem": true },
+  "steps": [
+    {
+      "id": "render",
+      "action": "template.render",
+      "params": { "template": "hi" },
+      "save_to": "message"
+    },
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{env.TEMP}}/corex-cli-test.txt",
+        "content": "{{message}}"
+      }
+    }
+  ]
+}"#;
 
 /// 进度是给人看的，而且不能跑进 stdout：结果通道被污染，`| jq` 立刻读不懂。
 #[test]
@@ -309,17 +316,20 @@ fn quiet_drops_the_progress_channel() {
 /// 这条钉的是 daemon 场景的要害——本地跑时终端看得见不算数，见 `bins/daemon/tests/streaming.rs`。
 #[test]
 fn shell_output_has_a_channel() {
-    let body = concat!(
-        "name: probe\n",
-        "permissions:\n",
-        "  shell: true\n",
-        "steps:\n",
-        "  - id: echo\n",
-        "    action: shell.run\n",
-        "    params:\n",
-        "      command: \"echo corex-cli-output-probe\"\n",
-        "      host: cmd\n",
-    );
+    let body = r#"{
+  "name": "probe",
+  "permissions": { "shell": true },
+  "steps": [
+    {
+      "id": "echo",
+      "action": "shell.run",
+      "params": {
+        "command": "echo corex-cli-output-probe",
+        "host": "cmd"
+      }
+    }
+  ]
+}"#;
     let (_dir, path) = directive("probe", body);
     let path = path.to_str().expect("utf-8 path");
 
@@ -434,18 +444,17 @@ fn malformed_input_is_a_usage_error() {
 fn unknown_input_is_reported_but_not_fatal() {
     let (_dir, path) = directive(
         "greet",
-        concat!(
-            "name: greet\n",
-            "inputs:\n",
-            "  - name: who\n",
-            "    required: false\n",
-            "    default: world\n",
-            "steps:\n",
-            "  - id: render\n",
-            "    action: template.render\n",
-            "    params:\n",
-            "      template: \"hi\"\n",
-        ),
+        r#"{
+  "name": "greet",
+  "inputs": [{ "name": "who", "required": false, "default": "world" }],
+  "steps": [
+    {
+      "id": "render",
+      "action": "template.render",
+      "params": { "template": "hi" }
+    }
+  ]
+}"#,
     );
     // `--dry-run` 同样走输入解析，但不会执行步骤，测试因此没有副作用。
     let out = run(&[
@@ -581,24 +590,28 @@ fn dry_run_plans_without_executing() {
     let dir = tempfile::tempdir().expect("temp dir");
     // 输出路径跟着临时目录走：别的用例也会往 TEMP 里写文件，共用一个路径就会互相干扰。
     let target = dir.path().join("should-not-exist.txt");
-    let path = dir.path().join("probe.yaml");
+    let path = dir.path().join("probe.json");
     let body = format!(
-        concat!(
-            "name: probe\n",
-            "permissions:\n",
-            "  filesystem: true\n",
-            "steps:\n",
-            "  - id: render\n",
-            "    action: template.render\n",
-            "    params:\n",
-            "      template: \"hi\"\n",
-            "    save_to: message\n",
-            "  - id: write\n",
-            "    action: file.write\n",
-            "    params:\n",
-            "      path: \"{}\"\n",
-            "      content: \"{{{{message}}}}\"\n",
-        ),
+        r#"{{
+  "name": "probe",
+  "permissions": {{ "filesystem": true }},
+  "steps": [
+    {{
+      "id": "render",
+      "action": "template.render",
+      "params": {{ "template": "hi" }},
+      "save_to": "message"
+    }},
+    {{
+      "id": "write",
+      "action": "file.write",
+      "params": {{
+        "path": "{}",
+        "content": "{{{{message}}}}"
+      }}
+    }}
+  ]
+}}"#,
         // Windows 路径要换成正斜杠：双引号标量里的 `\U` 是 YAML 转义序列。
         target.display().to_string().replace('\\', "/")
     );
@@ -621,17 +634,20 @@ fn dry_run_plans_without_executing() {
 
     let (_dir2, wide) = directive(
         "too-wide",
-        concat!(
-            "name: too-wide\n",
-            "permissions:\n",
-            "  network: true\n",
-            "steps:\n",
-            "  - id: write\n",
-            "    action: file.write\n",
-            "    params:\n",
-            "      path: \"{{env.TEMP}}/corex-dry-probe.txt\"\n",
-            "      content: hi\n",
-        ),
+        r#"{
+  "name": "too-wide",
+  "permissions": { "network": true },
+  "steps": [
+    {
+      "id": "write",
+      "action": "file.write",
+      "params": {
+        "path": "{{env.TEMP}}/corex-dry-probe.txt",
+        "content": "hi"
+      }
+    }
+  ]
+}"#,
     );
     let refused = run(&["run", wide.to_str().expect("utf-8 path"), "--dry-run"]);
     assert_eq!(
@@ -656,11 +672,11 @@ fn created_scaffold_validates() {
         String::from_utf8_lossy(&created.stderr)
     );
 
-    let yaml = dir.path().join("probe.yaml");
+    let yaml = dir.path().join("probe.json");
     let text = std::fs::read_to_string(&yaml).expect("scaffold exists");
     assert!(
-        text.contains("yaml-language-server"),
-        "the scaffold should carry the editor hint: {text}"
+        text.contains("\"name\": \"probe\""),
+        "the scaffold should be JSON: {text}"
     );
     assert!(
         dir.path().join("directive.schema.json").exists(),
@@ -707,12 +723,10 @@ fn watch_without_a_path_is_a_usage_error() {
 fn an_unregistered_action_is_a_usage_error_on_both_paths() {
     let (_dir, path) = directive(
         "probe",
-        concat!(
-            "name: probe\n",
-            "steps:\n",
-            "  - id: nope\n",
-            "    action: does.not.exist\n",
-        ),
+        r#"{
+  "name": "probe",
+  "steps": [{ "id": "nope", "action": "does.not.exist" }]
+}"#,
     );
     let file = path.to_str().expect("utf-8 path");
 
@@ -967,17 +981,15 @@ fn empty_library_gets_starter_directives() {
     );
 }
 
-/// v12 留在 `<数据目录>/directives` 里的 YAML：第一次打开库时一次性收进来，原文件不动。
-///
-/// 这是升级当天的唯一一件事：不收的话用户的指令在界面上会集体消失。
+/// v15 不再扫描 `<数据目录>/directives`：旧文件要显式 `directive import`。
 #[test]
-fn a_legacy_directives_directory_is_imported_once() {
+fn a_legacy_directives_directory_is_not_auto_imported() {
     let dir = tempfile::tempdir().expect("temp dir");
     let legacy = dir.path().join("directives");
     std::fs::create_dir_all(legacy.join("pack")).expect("mkdir");
     std::fs::write(
-        legacy.join("pack").join("inner.yaml"),
-        "name: inner\nsteps:\n  - id: a\n    action: template.render\n",
+        legacy.join("pack").join("inner.json"),
+        "{\n  \"name\": \"inner\",\n  \"steps\": [\n    {\n      \"id\": \"a\",\n      \"action\": \"template.render\"\n    }\n  ]\n}",
     )
     .expect("write fixture");
 
@@ -995,44 +1007,13 @@ fn a_legacy_directives_directory_is_imported_once() {
         String::from_utf8_lossy(&out.stderr)
     );
     let listed: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
-    let inner = listed
-        .as_array()
-        .expect("该回一串条目")
-        .iter()
-        .find(|entry| entry["name"] == "inner")
-        .unwrap_or_else(|| panic!("旧目录里的指令该被收进库: {listed}"));
-    assert_eq!(
-        inner["folder"].as_str(),
-        Some("pack"),
-        "相对子目录成为分组: {inner}"
-    );
-    assert!(
-        inner["source"]
-            .as_str()
-            .is_some_and(|source| source.ends_with("inner.yaml")),
-        "来源记的是原文件: {inner}"
-    );
-    assert!(
-        legacy.join("pack").join("inner.yaml").is_file(),
-        "原文件不该被删"
-    );
-
-    // 收过一次就不再收：之后往旧目录里加文件不会自己冒出来（要显式 import）。
-    std::fs::write(
-        legacy.join("later.yaml"),
-        "name: later\nsteps:\n  - id: a\n    action: template.render\n",
-    )
-    .expect("write later");
-    let out = run_here(&["directive", "list", "--json"]);
-    assert!(out.status.success());
-    let listed: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
     assert!(
         !listed
             .as_array()
             .expect("该回一串条目")
             .iter()
-            .any(|entry| entry["name"] == "later"),
-        "迁移只做一次: {listed}"
+            .any(|entry| entry["name"] == "inner"),
+        "旧目录不该被自动收进库: {listed}"
     );
 }
 
@@ -1043,7 +1024,7 @@ fn a_legacy_directives_directory_is_imported_once() {
 fn run_reads_the_library_without_a_search_directory() {
     let data = tempfile::tempdir().expect("temp dir");
     let fixture = tempfile::tempdir().expect("fixture dir");
-    let yaml = fixture.path().join("probe.yaml");
+    let yaml = fixture.path().join("probe.json");
     std::fs::write(&yaml, TWO_STEPS).expect("write fixture");
     let run_here = |args: &[&str]| {
         Command::new(COREX)
@@ -1095,8 +1076,8 @@ fn directive_family_round_trips_through_the_library() {
     ok(&["directive", "new", "greet"]);
     let shown = ok(&["directive", "show", "greet"]);
     assert!(
-        String::from_utf8_lossy(&shown.stdout).contains("name: greet"),
-        "show 该给出规范化的 YAML"
+        String::from_utf8_lossy(&shown.stdout).contains("\"name\": \"greet\""),
+        "show 该给出规范化的 JSON"
     );
 
     let model: serde_json::Value =
@@ -1126,8 +1107,8 @@ fn directive_family_round_trips_through_the_library() {
         "--out",
         exports.path().to_str().expect("utf-8 path"),
     ]);
-    let exported = exports.path().join("hello.yaml");
-    assert!(exported.is_file(), "导出该写出 hello.yaml");
+    let exported = exports.path().join("hello.json");
+    assert!(exported.is_file(), "导出该写出 hello.json");
 
     ok(&["directive", "rm", "hello", "--yes"]);
     let removed = run_here(&["directive", "list", "--json"]);

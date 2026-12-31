@@ -89,8 +89,8 @@ pub enum ElementCmd {
     Inspect {
         #[arg(long, help = "把拾取范围限制在该顶层 HWND")]
         scope_hwnd: Option<i64>,
-        #[arg(long, help = "把 selectors_yaml 复制到剪贴板（Windows clip.exe）")]
-        copy_yaml: bool,
+        #[arg(long, help = "把 selectors_json 复制到剪贴板（Windows clip.exe）")]
+        copy_json: bool,
         #[arg(long)]
         redact: bool,
     },
@@ -155,19 +155,19 @@ fn print_value(v: &Value, redact: bool) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn copy_yaml_to_clipboard(yaml: &str) -> Result<()> {
+fn copy_json_to_clipboard(json: &str) -> Result<()> {
     let mut child = Command::new("clip")
         .stdin(Stdio::piped())
         .spawn()
         .context("无法启动 clip.exe")?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(yaml.as_bytes())?;
+        stdin.write_all(json.as_bytes())?;
     }
     let status = child.wait()?;
     if !status.success() {
         bail!("clip.exe 失败");
     }
-    errln!("已复制 selectors_yaml 到剪贴板");
+    errln!("已复制 selectors_json 到剪贴板");
     Ok(())
 }
 
@@ -303,7 +303,7 @@ pub async fn run(command: UiCommands, data_dir: &Path) -> Result<()> {
             }
             ElementCmd::Inspect {
                 scope_hwnd,
-                copy_yaml,
+                copy_json,
                 redact,
             } => {
                 #[cfg(windows)]
@@ -313,17 +313,17 @@ pub async fn run(command: UiCommands, data_dir: &Path) -> Result<()> {
                         corex_registry::ui_inspect::probe_inspect(scope_hwnd).await
                     })
                     .await?;
-                    if copy_yaml
+                    if copy_json
                         && let Value::Map(m) = &v
-                        && let Some(yaml) = m.get("selectors_yaml").and_then(|v| v.as_str())
+                        && let Some(json) = m.get("selectors_json").and_then(|v| v.as_str())
                     {
-                        copy_yaml_to_clipboard(yaml)?;
+                        copy_json_to_clipboard(json)?;
                     }
                     print_value(&v, redact)?;
                 }
                 #[cfg(not(windows))]
                 {
-                    let _ = (scope_hwnd, copy_yaml, redact);
+                    let _ = (scope_hwnd, copy_json, redact);
                     bail!("ui element inspect 需要 Windows");
                 }
             }

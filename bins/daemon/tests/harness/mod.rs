@@ -36,8 +36,7 @@ impl Daemon {
         let child = Command::new(env!("CARGO_BIN_EXE_corex-daemon"))
             .arg("--config")
             .arg(config)
-            // 数据目录下的 `directives/` 会在打开库时自动导入一次（`[directives] auto_import`），
-            // 所以这里指的同一个目录等于一次空导入——留着是为了钉住「显式导入」这条路径。
+            // 显式 `--import` 把夹具目录收进库；v15 起不再自动导入磁盘 YAML。
             .arg("--import")
             .arg(imports)
             .env("COREX_TOKEN", TOKEN)
@@ -169,7 +168,7 @@ pub fn authed(request: Request) -> Request {
 /// v13 起指令的真相在库里，测试要造一条指令就得走导入（或 `save_directive` 的结构化定义）；
 /// 往 `<数据目录>/directives` 里丢个文件已经不起作用——只有 daemon **启动时**那一次会扫它。
 pub async fn import_yaml(endpoint: &Path, dir: &Path, name: &str, yaml: &str) -> PathBuf {
-    let path = dir.join(format!("{name}.yaml"));
+    let path = dir.join(format!("{name}.json"));
     std::fs::write(&path, yaml).expect("write yaml");
     let request = Request::ImportDirectives {
         id: 0,

@@ -1,4 +1,4 @@
-//! 指令 YAML 定义。
+//! 指令 JSON 定义。
 
 use corex_core::{Bucket, Value};
 use serde::{Deserialize, Serialize};
@@ -37,24 +37,23 @@ pub struct Directive {
 }
 
 impl Directive {
-    pub fn from_yaml_str(s: &str) -> Result<Self, corex_core::EngineError> {
-        serde_yml::from_str(s)
-            .map_err(|e| corex_core::EngineError::ParseError(format!("YAML 解析失败: {e}")))
+    pub fn from_json_str(s: &str) -> Result<Self, corex_core::EngineError> {
+        serde_json::from_str(s)
+            .map_err(|e| corex_core::EngineError::ParseError(format!("JSON 解析失败: {e}")))
     }
 
-    pub fn from_yaml_file(path: &Path) -> Result<Self, corex_core::EngineError> {
+    pub fn from_json_file(path: &Path) -> Result<Self, corex_core::EngineError> {
         let text = std::fs::read_to_string(path)?;
-        Self::from_yaml_str(&text)
+        Self::from_json_str(&text)
     }
 
-    /// 写回 YAML 文本。
+    /// 写回规范化 JSON 文本。
     ///
-    /// 只覆盖模型里的字段：**注释与键序不会保留**，而模型已能表达默认值的字段
-    /// （空 `inputs`、未声明 `permissions` 等）一律省略。要改指令的编辑者拿到的
-    /// 是一份规范化的文档，不是原文的副本。
-    pub fn to_yaml_str(&self) -> Result<String, corex_core::EngineError> {
-        let mut text = serde_yml::to_string(self)
-            .map_err(|e| corex_core::EngineError::ParseError(format!("YAML 序列化失败: {e}")))?;
+    /// 只覆盖模型里的字段：模型已能表达默认值的字段（空 `inputs`、未声明
+    /// `permissions` 等）一律省略。要改指令的编辑者拿到的是一份规范化文档。
+    pub fn to_json_str(&self) -> Result<String, corex_core::EngineError> {
+        let mut text = serde_json::to_string_pretty(self)
+            .map_err(|e| corex_core::EngineError::ParseError(format!("JSON 序列化失败: {e}")))?;
         if !text.ends_with('\n') {
             text.push('\n');
         }
@@ -103,6 +102,8 @@ pub struct InputDecl {
 }
 
 /// 单个流水线步骤或控制流节点。
+// 绝大多数步骤都是 `Action`，装箱只会给每一步多加一次分配。
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
@@ -151,7 +152,133 @@ pub struct ActionStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_error: Option<OnError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retry: Option<u32>,
+    pub retry: Option<RetrySpec>,
+    /// 动作成功后的后置断言；超时则本步失败。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<ExpectSpec>,
+}
+
+/// 步骤重试：兼容旧的整数次数，以及带错误码过滤的策略对象。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(untagged)]
+pub enum RetrySpec {
+    /// 旧写法：失败后再试 N 次。
+    Times(u32),
+    Policy(RetryPolicy),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RetryPolicy {
+    /// 含首次在内的最多尝试次数。
+    #[serde(default = "default_max_attempts")]
+    pub max_attempts: u32,
+    #[serde(default = "default_backoff_ms")]
+    pub backoff_ms: u64,
+    /// 仅这些错误码可重试；空表示除权限拒绝外都可重试。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_error_codes: Vec<String>,
+}
+
+fn default_max_attempts() -> u32 {
+    2
+}
+
+fn default_backoff_ms() -> u64 {
+    200
+}
+
+impl RetrySpec {
+    /// 首次失败后还允许再试几次。
+    pub fn extra_attempts(&self) -> u32 {
+        match self {
+            Self::Times(n) => *n,
+            Self::Policy(p) => p.max_attempts.saturating_sub(1),
+        }
+    }
+
+    pub fn backoff_ms(&self) -> u64 {
+        match self {
+            Self::Times(_) => 0,
+            Self::Policy(p) => p.backoff_ms,
+        }
+    }
+
+    pub fn allows_code(&self, code: &str) -> bool {
+        match self {
+            Self::Times(_) => true,
+            Self::Policy(p) => {
+                p.on_error_codes.is_empty() || p.on_error_codes.iter().any(|c| c == code)
+            }
+        }
+    }
+}
+
+/// 动作成功后要在超时窗口内成立的条件。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExpectSpec {
+    #[serde(default = "default_expect_timeout")]
+    pub timeout_ms: u64,
+    #[serde(default = "default_expect_poll")]
+    pub poll_interval_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<ExpectElement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<ExpectWindow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<serde_json::Value>"))]
+    pub r#match: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<serde_json::Value>"))]
+    pub stable: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<serde_json::Value>"))]
+    pub changed: Option<Value>,
+}
+
+fn default_expect_timeout() -> u64 {
+    5_000
+}
+
+fn default_expect_poll() -> u64 {
+    200
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExpectElement {
+    #[serde(default = "default_present")]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<serde_json::Value>"))]
+    pub selectors: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hwnd: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_contains: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExpectWindow {
+    #[serde(default = "default_present")]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_contains: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hwnd: Option<i64>,
+}
+
+fn default_present() -> String {
+    "present".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,7 +409,7 @@ fn is_abort(value: &OnError) -> bool {
 
 /// 指令可能需要的声明权限。
 ///
-/// 当**所有**标志都为 false（YAML 省略或为空）时，该指令被视为
+/// 当**所有**标志都为 false（JSON 省略或为空）时，该指令被视为
 /// 不设限（allow-all），以兼容简单指令的既有行为。
 /// 一旦任一标志为 `true`，未声明的类别即被拒绝。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -509,105 +636,162 @@ mod tests {
     }
 
     /// 覆盖每一种步骤与条件的指令：写回 YAML 再读一遍，模型必须一模一样。
-    const EVERYTHING: &str = r#"
-name: everything
-bucket: network
-description: 覆盖全部步骤种类
-version: '1.4'
-variables:
-  base: /tmp/corex
-inputs:
-  - name: target
-    description: 目标
-    required: true
-triggers:
-  - type: cron
-    expr: '0 3 * * *'
-  - type: watch
-    paths:
-      - '{{base}}'
-    debounce_ms: 500
-permissions:
-  filesystem: true
-  network: true
-steps:
-  - id: plain
-    action: shell.run
-    params:
-      command: echo hi
-    save_to: out
-    when: '{{inputs.target}}'
-    on_error: continue
-    retry: 2
-  - id: branch
-    if:
-      contains: ['{{out}}', hi]
-    then:
-      - id: inner
-        action: template.render
-        params:
-          template: '{{out}}'
-    else:
-      - steps:
-          - id: nested
-            action: template.render
-            params:
-              template: x
-  - id: loop
-    repeat:
-      each: '{{items}}'
-      as: entry
-      index: i
-    max_concurrency: 4
-    steps:
-      - id: per-item
-        action: shell.run
-        params:
-          command: echo '{{entry}}'
-  - id: fan-out
-    parallel:
-      - id: left
-        action: shell.run
-        params:
-          command: echo left
-      - id: right
-        action: shell.run
-        params:
-          command: echo right
-    max_concurrency: 2
-  - steps:
-      - id: block
-        action: template.render
-        params:
-          template: done
-on_error: skip
+    const EVERYTHING: &str = r#"{
+  "name": "everything",
+  "bucket": "network",
+  "description": "覆盖全部步骤种类",
+  "version": "1.4",
+  "variables": {
+    "base": "/tmp/corex"
+  },
+  "inputs": [
+    {
+      "name": "target",
+      "description": "目标",
+      "required": true
+    }
+  ],
+  "triggers": [
+    {
+      "type": "cron",
+      "expr": "0 3 * * *"
+    },
+    {
+      "type": "watch",
+      "paths": [
+        "{{base}}"
+      ],
+      "debounce_ms": 500
+    }
+  ],
+  "permissions": {
+    "filesystem": true,
+    "network": true
+  },
+  "steps": [
+    {
+      "id": "plain",
+      "action": "shell.run",
+      "params": {
+        "command": "echo hi"
+      },
+      "save_to": "out",
+      "when": "{{inputs.target}}",
+      "on_error": "continue",
+      "retry": 2
+    },
+    {
+      "id": "branch",
+      "if": {
+        "contains": [
+          "{{out}}",
+          "hi"
+        ]
+      },
+      "then": [
+        {
+          "id": "inner",
+          "action": "template.render",
+          "params": {
+            "template": "{{out}}"
+          }
+        }
+      ],
+      "else": [
+        {
+          "steps": [
+            {
+              "id": "nested",
+              "action": "template.render",
+              "params": {
+                "template": "x"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "repeat": {
+        "each": "{{items}}",
+        "as": "entry",
+        "index": "i"
+      },
+      "max_concurrency": 4,
+      "steps": [
+        {
+          "id": "per-item",
+          "action": "shell.run",
+          "params": {
+            "command": "echo '{{entry}}'"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fan-out",
+      "parallel": [
+        {
+          "id": "left",
+          "action": "shell.run",
+          "params": {
+            "command": "echo left"
+          }
+        },
+        {
+          "id": "right",
+          "action": "shell.run",
+          "params": {
+            "command": "echo right"
+          }
+        }
+      ],
+      "max_concurrency": 2
+    },
+    {
+      "steps": [
+        {
+          "id": "block",
+          "action": "template.render",
+          "params": {
+            "template": "done"
+          }
+        }
+      ]
+    }
+  ],
+  "on_error": "skip"
+}
 "#;
 
     #[test]
     fn yaml_round_trip_keeps_the_model() {
-        let first = Directive::from_yaml_str(EVERYTHING).unwrap();
+        let first = Directive::from_json_str(EVERYTHING).unwrap();
         assert_eq!(first.bucket, Some(Bucket::Network));
-        let text = first.to_yaml_str().unwrap();
-        let second = Directive::from_yaml_str(&text).unwrap();
+        let text = first.to_json_str().unwrap();
+        let second = Directive::from_json_str(&text).unwrap();
 
         assert_eq!(
             serde_json::to_string(&second).unwrap(),
             serde_json::to_string(&first).unwrap(),
             "写回的 YAML 读出来和原文不同：\n{text}"
         );
-        assert_eq!(second.to_yaml_str().unwrap(), text, "第二次写回应当稳定");
+        assert_eq!(second.to_json_str().unwrap(), text, "第二次写回应当稳定");
     }
 
     #[test]
     fn yaml_write_omits_what_the_model_already_defaults() {
-        let directive = Directive::from_yaml_str("name: bare\nsteps: []\n").unwrap();
-        let text = directive.to_yaml_str().unwrap();
-        assert_eq!(text, "name: bare\nsteps: []\n");
+        let directive =
+            Directive::from_json_str("{\n  \"name\": \"bare\",\n  \"steps\": []\n}").unwrap();
+        let text = directive.to_json_str().unwrap();
+        assert_eq!(text, "{\n  \"name\": \"bare\",\n  \"steps\": []\n}\n");
     }
 
     #[test]
     fn unknown_bucket_is_rejected() {
-        let err = Directive::from_yaml_str("name: x\nbucket: 别的\nsteps: []\n").unwrap_err();
+        let err = Directive::from_json_str(r#"{"name": "x", "bucket": "别的", "steps": []}"#)
+            .unwrap_err();
         assert!(err.to_string().contains("expected one of"), "{err}");
     }
 
@@ -646,34 +830,51 @@ on_error: skip
     /// 门禁要下到容器里去：`repeat` 里的动作不该因为嵌了一层就被漏掉。
     #[test]
     fn validate_registered_reaches_nested_steps() {
-        let yaml = r#"
-name: nested
-steps:
-  - id: loop
-    repeat:
-      count: 2
-    steps:
-      - id: inner
-        action: does.not.exist
+        let yaml = r#"{
+  "name": "nested",
+  "steps": [
+    {
+      "id": "loop",
+      "repeat": {
+        "count": 2
+      },
+      "steps": [
+        {
+          "id": "inner",
+          "action": "does.not.exist"
+        }
+      ]
+    }
+  ]
+}
 "#;
-        let directive = Directive::from_yaml_str(yaml).unwrap();
+        let directive = Directive::from_json_str(yaml).unwrap();
         let err = validate_registered(&store(), &directive).unwrap_err();
         assert!(err.to_string().contains("does.not.exist (inner)"), "{err}");
     }
 
     #[test]
     fn required_permissions_reaches_nested_steps() {
-        let yaml = r#"
-name: resources
-steps:
-  - id: branch
-    parallel:
-      - id: screenshot
-        action: capture.screenshot
-      - id: ui
-        action: ui.window.list
+        let yaml = r#"{
+  "name": "resources",
+  "steps": [
+    {
+      "id": "branch",
+      "parallel": [
+        {
+          "id": "screenshot",
+          "action": "capture.screenshot"
+        },
+        {
+          "id": "ui",
+          "action": "ui.window.list"
+        }
+      ]
+    }
+  ]
+}
 "#;
-        let directive = Directive::from_yaml_str(yaml).unwrap();
+        let directive = Directive::from_json_str(yaml).unwrap();
         let permissions = required_permissions(&store(), &directive);
         assert!(permissions.contains(corex_core::PermissionKind::Capture));
         assert!(permissions.contains(corex_core::PermissionKind::Filesystem));
@@ -683,38 +884,51 @@ steps:
     /// 运行时那道门只报被拒的步骤，并点名是谁。
     #[test]
     fn validate_allowed_names_the_offending_step() {
-        let mixed = r#"
-name: mixed
-permissions:
-  filesystem: true
-steps:
-  - id: write
-    action: file.write
-  - id: shell
-    action: shell.run
+        let mixed = r#"{
+  "name": "mixed",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "write",
+      "action": "file.write"
+    },
+    {
+      "id": "shell",
+      "action": "shell.run"
+    }
+  ]
+}
 "#;
-        let directive = Directive::from_yaml_str(mixed).unwrap();
+        let directive = Directive::from_json_str(mixed).unwrap();
         let err = validate_allowed(&store(), &directive).unwrap_err();
         let text = err.to_string();
         assert_eq!(text, "权限不足: shell: shell.run 缺少权限 shell", "{text}");
         assert!(!text.contains("write"), "{text}");
 
         // 没声明 permissions 就是不受限。
-        let open = Directive::from_yaml_str("name: open\nsteps: []\n").unwrap();
+        let open =
+            Directive::from_json_str("{\n  \"name\": \"open\",\n  \"steps\": []\n}").unwrap();
         assert!(validate_allowed(&store(), &open).is_ok());
     }
 
     #[test]
     fn validate_permissions_rejects_unrestricted() {
-        let yaml = r#"
-name: bare
-steps:
-  - id: t
-    action: template.render
-    params:
-      template: "x"
+        let yaml = r#"{
+  "name": "bare",
+  "steps": [
+    {
+      "id": "t",
+      "action": "template.render",
+      "params": {
+        "template": "x"
+      }
+    }
+  ]
+}
 "#;
-        let s = Directive::from_yaml_str(yaml).unwrap();
+        let s = Directive::from_json_str(yaml).unwrap();
         assert!(validate_permissions(&store(), &s).is_err());
     }
 }

@@ -104,7 +104,7 @@ Token 不匹配 → 响应 `error`，code **401**。
 | `invoke`          | 调用单个 Action | `action`, `params?`, `stream?`                        |
 | `shutdown`        | 关闭 Daemon     | —                                                     |
 
-指令的读 / 写是给宿主编辑器用的：路径与 YAML 解析都在 daemon 里，宿主拿到 `text` 展示、
+指令的读 / 写是给宿主编辑器用的：路径与 JSON 解析都在 daemon 里，宿主拿到规范化文本展示、
 拿到 `definition` 编辑，改完原样交回即可（形状见 [IPC 协议](../reference/IPC协议.md)）。
 
 执行历史同样只有 daemon 一份：`list_runs` 回引擎自己写的记录（新 → 旧，含失败），
@@ -180,7 +180,7 @@ Token 不匹配 → 响应 `error`，code **401**。
 { "type": "stop_job", "id": 6, "auth_token": "<your-token>", "kind": "cron", "name": "nightly", "force": true }
 ```
 
-`kind` 为 `cron` 或 `watch`。指令 YAML 须已声明对应 `triggers`。daemon 拉起的是自身的 `--supervised` 子进程，与 `corex cron run` / `corex watch run` 共用 `<data-dir>/cron|watch/<name>/`。
+`kind` 为 `cron` 或 `watch`。指令 JSON 须已声明对应 `triggers`。daemon 拉起的是自身的 `--supervised` 子进程，与 `corex cron run` / `corex watch run` 共用 `<data-dir>/cron|watch/<name>/`。
 
 ### 调用单个 Action
 

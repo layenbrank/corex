@@ -13,17 +13,23 @@ fn registry() -> Arc<ActionRegistry> {
 
 #[tokio::test]
 async fn filesystem_only_denies_shell_run() {
-    let yaml = r#"
-name: perm-deny-shell
-permissions:
-  filesystem: true
-steps:
-  - id: sh
-    action: shell.run
-    params:
-      command: "true"
+    let yaml = r#"{
+  "name": "perm-deny-shell",
+  "permissions": {
+    "filesystem": true
+  },
+  "steps": [
+    {
+      "id": "sh",
+      "action": "shell.run",
+      "params": {
+        "command": "true"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -38,15 +44,20 @@ steps:
 
 #[tokio::test]
 async fn default_permissions_allow_template_render() {
-    let yaml = r#"
-name: perm-default-template
-steps:
-  - id: t
-    action: template.render
-    params:
-      template: "ok"
+    let yaml = r#"{
+  "name": "perm-default-template",
+  "steps": [
+    {
+      "id": "t",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let result = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -57,17 +68,23 @@ steps:
 
 #[tokio::test]
 async fn shell_true_allows_template_none_kind() {
-    let yaml = r#"
-name: perm-shell-template
-permissions:
-  shell: true
-steps:
-  - id: t
-    action: template.render
-    params:
-      template: "none-kind"
+    let yaml = r#"{
+  "name": "perm-shell-template",
+  "permissions": {
+    "shell": true
+  },
+  "steps": [
+    {
+      "id": "t",
+      "action": "template.render",
+      "params": {
+        "template": "none-kind"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let result = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -78,17 +95,23 @@ steps:
 
 #[tokio::test]
 async fn network_only_denies_shell_before_execute() {
-    let yaml = r#"
-name: perm-network-deny-shell
-permissions:
-  network: true
-steps:
-  - id: sh
-    action: shell.run
-    params:
-      command: "true"
+    let yaml = r#"{
+  "name": "perm-network-deny-shell",
+  "permissions": {
+    "network": true
+  },
+  "steps": [
+    {
+      "id": "sh",
+      "action": "shell.run",
+      "params": {
+        "command": "true"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -103,20 +126,28 @@ steps:
 
 #[tokio::test]
 async fn on_error_continue_returns_null() {
-    let yaml = r#"
-name: on-error-continue
-on_error: continue
-steps:
-  - id: boom
-    action: shell.run
-    params:
-      command: "corex-definitely-missing-cmd-xyz"
-  - id: after
-    action: template.render
-    params:
-      template: "survived"
+    let yaml = r#"{
+  "name": "on-error-continue",
+  "on_error": "continue",
+  "steps": [
+    {
+      "id": "boom",
+      "action": "shell.run",
+      "params": {
+        "command": "corex-definitely-missing-cmd-xyz"
+      }
+    },
+    {
+      "id": "after",
+      "action": "template.render",
+      "params": {
+        "template": "survived"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let result = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -127,20 +158,28 @@ steps:
 
 #[tokio::test]
 async fn on_error_skip_does_not_abort() {
-    let yaml = r#"
-name: on-error-skip
-on_error: skip
-steps:
-  - id: boom
-    action: shell.run
-    params:
-      command: "corex-definitely-missing-cmd-xyz"
-  - id: after
-    action: template.render
-    params:
-      template: "after-skip"
+    let yaml = r#"{
+  "name": "on-error-skip",
+  "on_error": "skip",
+  "steps": [
+    {
+      "id": "boom",
+      "action": "shell.run",
+      "params": {
+        "command": "corex-definitely-missing-cmd-xyz"
+      }
+    },
+    {
+      "id": "after",
+      "action": "template.render",
+      "params": {
+        "template": "after-skip"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let result = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -151,18 +190,24 @@ steps:
 
 #[tokio::test]
 async fn notifications_only_denies_keyring() {
-    let yaml = r#"
-name: perm-deny-keyring
-permissions:
-  notifications: true
-steps:
-  - id: k
-    action: keyring.get
-    params:
-      service: "corex-test"
-      user: "u"
+    let yaml = r#"{
+  "name": "perm-deny-keyring",
+  "permissions": {
+    "notifications": true
+  },
+  "steps": [
+    {
+      "id": "k",
+      "action": "keyring.get",
+      "params": {
+        "service": "corex-test",
+        "user": "u"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -177,22 +222,31 @@ steps:
 
 #[tokio::test]
 async fn permission_denied_not_swallowed_by_on_error_continue() {
-    let yaml = r#"
-name: perm-no-swallow
-on_error: continue
-permissions:
-  notifications: true
-steps:
-  - id: sh
-    action: shell.run
-    params:
-      command: "true"
-  - id: after
-    action: template.render
-    params:
-      template: "should-not-run"
+    let yaml = r#"{
+  "name": "perm-no-swallow",
+  "on_error": "continue",
+  "permissions": {
+    "notifications": true
+  },
+  "steps": [
+    {
+      "id": "sh",
+      "action": "shell.run",
+      "params": {
+        "command": "true"
+      }
+    },
+    {
+      "id": "after",
+      "action": "template.render",
+      "params": {
+        "template": "should-not-run"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let err = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -207,15 +261,20 @@ steps:
 
 #[tokio::test]
 async fn strict_permissions_denies_unrestricted_shortcut() {
-    let yaml = r#"
-name: strict-deny
-steps:
-  - id: t
-    action: template.render
-    params:
-      template: "ok"
+    let yaml = r#"{
+  "name": "strict-deny",
+  "steps": [
+    {
+      "id": "t",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let cfg = RuntimeConfig {
         strict_permissions: true,
@@ -235,16 +294,23 @@ steps:
 #[tokio::test]
 #[cfg(unix)]
 async fn step_timeout_aborts_long_shell() {
-    let yaml = r#"
-name: step-timeout
-steps:
-  - id: slow
-    action: shell.run
-    params:
-      command: "sleep"
-      args: ["5"]
+    let yaml = r#"{
+  "name": "step-timeout",
+  "steps": [
+    {
+      "id": "slow",
+      "action": "shell.run",
+      "params": {
+        "command": "sleep",
+        "args": [
+          "5"
+        ]
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let mut cfg = RuntimeConfig::default();
     cfg.step_timeout = 1;

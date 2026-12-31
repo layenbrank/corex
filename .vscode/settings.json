@@ -1,12 +1,12 @@
 {
-  "yaml.schemas": {
-    "./schemas/directive.schema.json": [
-      "examples/directives/*.yaml",
-      "examples/directives/*.yml",
-      "examples/actions/*.yaml",
-      "examples/actions/*.yml",
-      "**/directives/*.yaml",
-      "**/directives/*.yml"
-    ]
-  }
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "examples/directives/*.json",
+        "examples/actions/*.json",
+        "**/directives/*.json"
+      ],
+      "url": "./schemas/directive.schema.json"
+    }
+  ]
 }

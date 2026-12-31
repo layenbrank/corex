@@ -1,0 +1,219 @@
+{
+  "name": "wechat-send-message",
+  "description": "打开微信并向联系人发送消息（Windows UI 自动化示例）",
+  "version": "1.0",
+  "inputs": [
+    {
+      "name": "contact",
+      "description": "微信搜索框里要找的联系人/聊天名",
+      "required": true
+    },
+    {
+      "name": "message",
+      "description": "要发送的文本",
+      "required": true
+    },
+    {
+      "name": "wechat_path",
+      "description": "WeChat.exe 路径",
+      "required": false,
+      "default": "C:\\Program Files\\Tencent\\WeChat\\WeChat.exe"
+    },
+    {
+      "name": "auto_login",
+      "description": "探测到 4.x 登录壳时是否自动点击「进入微信」",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "login_timeout_ms",
+      "description": "点击「进入微信」后等待手机确认的最长时间（毫秒）",
+      "required": false,
+      "default": 120000
+    }
+  ],
+  "permissions": {
+    "shell": true,
+    "ui": true,
+    "capture": true
+  },
+  "steps": [
+    {
+      "id": "launch",
+      "action": "shell.run",
+      "params": {
+        "command": "{{input.wechat_path}}",
+        "wait": "detach",
+        "if_running": "skip",
+        "if_running_window": {
+          "title_contains": "微信",
+          "prefer_largest": true
+        }
+      }
+    },
+    {
+      "id": "wait_wechat",
+      "action": "ui.window.wait",
+      "params": {
+        "title_contains": "微信",
+        "timeout_ms": 15000
+      }
+    },
+    {
+      "id": "idle_wechat",
+      "action": "ui.window.wait_idle",
+      "params": {
+        "title_contains": "微信",
+        "prefer_largest": true,
+        "max_timeout_ms": 20000,
+        "cpu_threshold": 25
+      }
+    },
+    {
+      "id": "probe_login_shell",
+      "action": "ui.element.exists",
+      "params": {
+        "title_contains": "微信",
+        "selectors": [
+          {
+            "name": "进入微信",
+            "control_type": "Button"
+          }
+        ],
+        "timeout_ms": 2000
+      },
+      "save_to": "login_state"
+    },
+    {
+      "id": "login_branch",
+      "if": {
+        "eq": [
+          "{{login_state.found}}",
+          true
+        ]
+      },
+      "then": [
+        {
+          "id": "click_enter_wechat",
+          "action": "ui.element.click",
+          "when": "{{input.auto_login}}",
+          "params": {
+            "title_contains": "微信",
+            "selectors": [
+              {
+                "name": "进入微信",
+                "control_type": "Button"
+              }
+            ],
+            "safe": true
+          }
+        },
+        {
+          "id": "wait_login_complete",
+          "action": "ui.element.wait",
+          "params": {
+            "title_contains": "微信",
+            "selectors": [
+              {
+                "name": "进入微信",
+                "control_type": "Button"
+              }
+            ],
+            "state": "absent",
+            "timeout_ms": "{{input.login_timeout_ms}}",
+            "poll_interval_ms": 500
+          }
+        }
+      ]
+    },
+    {
+      "id": "focus_main",
+      "action": "ui.window.focus",
+      "params": {
+        "title_contains": "微信",
+        "prefer_largest": true
+      },
+      "save_to": "wechat_window"
+    },
+    {
+      "id": "search_key",
+      "action": "ui.key",
+      "params": {
+        "keys": "Ctrl+F"
+      }
+    },
+    {
+      "id": "wait_search_open",
+      "action": "capture.wait_stable",
+      "params": {
+        "scope_hwnd": "{{wechat_window.hwnd}}",
+        "x": 8,
+        "y": 8,
+        "width": 280,
+        "height": 72,
+        "max_timeout_ms": 5000,
+        "interval_ms": 150,
+        "threshold": 2.5,
+        "stable_frames": 3
+      }
+    },
+    {
+      "id": "type_contact",
+      "action": "ui.type",
+      "params": {
+        "text": "{{input.contact}}"
+      }
+    },
+    {
+      "id": "wait_contact_results",
+      "action": "capture.wait_stable",
+      "params": {
+        "scope_hwnd": "{{wechat_window.hwnd}}",
+        "x": 8,
+        "y": 72,
+        "width": 280,
+        "height": 360,
+        "max_timeout_ms": 6000,
+        "interval_ms": 180,
+        "threshold": 2.5,
+        "stable_frames": 3
+      }
+    },
+    {
+      "id": "open_chat",
+      "action": "ui.key",
+      "params": {
+        "keys": "Enter"
+      }
+    },
+    {
+      "id": "wait_chat_ready",
+      "action": "capture.wait_stable",
+      "params": {
+        "scope_hwnd": "{{wechat_window.hwnd}}",
+        "x": 320,
+        "y": 480,
+        "width": 420,
+        "height": 120,
+        "max_timeout_ms": 6000,
+        "interval_ms": 180,
+        "threshold": 3.0,
+        "stable_frames": 3
+      }
+    },
+    {
+      "id": "type_msg",
+      "action": "ui.type",
+      "params": {
+        "text": "{{input.message}}"
+      }
+    },
+    {
+      "id": "send",
+      "action": "ui.key",
+      "params": {
+        "keys": "Enter"
+      }
+    }
+  ]
+}

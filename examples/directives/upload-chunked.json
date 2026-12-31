@@ -1,0 +1,226 @@
+{
+  "name": "upload-chunked",
+  "description": "把一个大文件分片上传（先算摘要，再逐片 multipart 上传，最后 finalize）",
+  "version": "1.0",
+  "permissions": {
+    "filesystem": true,
+    "network": true
+  },
+  "inputs": [
+    {
+      "name": "file",
+      "description": "要上传的本地文件",
+      "required": true
+    },
+    {
+      "name": "base",
+      "description": "服务基址",
+      "required": false,
+      "default": "http://127.0.0.1:3000"
+    },
+    {
+      "name": "user",
+      "description": "登录用户名",
+      "required": false,
+      "default": "admin"
+    },
+    {
+      "name": "password",
+      "description": "登录密码",
+      "required": false,
+      "default": "123456"
+    },
+    {
+      "name": "chunk",
+      "description": "分片大小（字节；该服务要求 10MB~100MB）",
+      "required": false,
+      "default": 10485760
+    }
+  ],
+  "steps": [
+    {
+      "id": "stat",
+      "action": "file.read",
+      "params": {
+        "path": "{{input.file}}",
+        "mode": "stat"
+      }
+    },
+    {
+      "id": "plan",
+      "action": "generate.chunks",
+      "params": {
+        "path": "{{input.file}}",
+        "chunk": "{{input.chunk}}"
+      }
+    },
+    {
+      "id": "signin",
+      "action": "http.send",
+      "params": {
+        "url": "{{input.base}}/api/v1/auth/signin",
+        "method": "POST",
+        "json": {
+          "username": "{{input.user}}",
+          "password": "{{input.password}}",
+          "captchaKey": "dev",
+          "captchaValue": "0"
+        }
+      }
+    },
+    {
+      "id": "auth",
+      "action": "codec.json.parse",
+      "params": {
+        "text": "{{steps.signin.body}}"
+      }
+    },
+    {
+      "id": "prepare",
+      "action": "http.send",
+      "params": {
+        "url": "{{input.base}}/api/v1/upload/prepare",
+        "method": "POST",
+        "token": "{{steps.auth.data.token}}",
+        "json": {
+          "name": "{{steps.stat.name}}",
+          "size": "{{steps.plan.size}}",
+          "mime": "application/octet-stream",
+          "chunk": "{{steps.plan.chunk}}"
+        }
+      }
+    },
+    {
+      "id": "session",
+      "action": "codec.json.parse",
+      "params": {
+        "text": "{{steps.prepare.body}}"
+      }
+    },
+    {
+      "id": "uploaded",
+      "action": "codec.json.pick",
+      "params": {
+        "value": "{{steps.session.data}}",
+        "pointer": "/uploaded"
+      }
+    },
+    {
+      "id": "fanout",
+      "max_concurrency": 2,
+      "parallel": [
+        {
+          "id": "bind_hash",
+          "steps": [
+            {
+              "id": "digest",
+              "action": "generate.hash",
+              "params": {
+                "path": "{{input.file}}"
+              }
+            },
+            {
+              "id": "patch",
+              "action": "http.send",
+              "params": {
+                "url": "{{input.base}}/api/v1/upload/hash",
+                "method": "PATCH",
+                "token": "{{steps.auth.data.token}}",
+                "json": {
+                  "id": "{{steps.session.data.id}}",
+                  "hash": "{{steps.digest.hex}}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "parts",
+          "max_concurrency": 2,
+          "repeat": {
+            "each": "{{steps.plan.chunks}}",
+            "as": "part"
+          },
+          "steps": [
+            {
+              "id": "piece",
+              "action": "generate.hash",
+              "params": {
+                "path": "{{input.file}}",
+                "offset": "{{part.offset}}",
+                "length": "{{part.length}}"
+              }
+            },
+            {
+              "id": "put",
+              "action": "http.send",
+              "when": {
+                "not": {
+                  "contains": [
+                    "{{steps.uploaded}}",
+                    {
+                      "index": "{{part.index}}",
+                      "hash": "{{steps.piece.hex}}"
+                    }
+                  ]
+                }
+              },
+              "params": {
+                "url": "{{input.base}}/api/v1/upload/chunk",
+                "method": "POST",
+                "token": "{{steps.auth.data.token}}",
+                "multipart": {
+                  "id": "{{steps.session.data.id}}",
+                  "index": "{{part.index}}",
+                  "hash": "{{steps.piece.hex}}",
+                  "chunk": {
+                    "path": "{{input.file}}",
+                    "offset": "{{part.offset}}",
+                    "length": "{{part.length}}",
+                    "filename": "chunk-{{part.index}}.part",
+                    "content_type": "application/octet-stream"
+                  }
+                }
+              },
+              "retry": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bound",
+      "action": "codec.json.parse",
+      "params": {
+        "text": "{{steps.patch.body}}"
+      }
+    },
+    {
+      "id": "target",
+      "action": "codec.json.pick",
+      "params": {
+        "value": "{{steps.bound.data}}",
+        "pointer": "/id"
+      }
+    },
+    {
+      "id": "finalize",
+      "action": "http.send",
+      "params": {
+        "url": "{{input.base}}/api/v1/upload/finalize",
+        "method": "POST",
+        "token": "{{steps.auth.data.token}}",
+        "json": {
+          "id": "{{steps.target}}"
+        }
+      }
+    },
+    {
+      "id": "done",
+      "action": "codec.json.parse",
+      "params": {
+        "text": "{{steps.finalize.body}}"
+      }
+    }
+  ]
+}

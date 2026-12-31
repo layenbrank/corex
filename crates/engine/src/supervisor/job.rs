@@ -180,7 +180,7 @@ mod tests {
             id: "demo".into(),
             kind: JobKind::Watch,
             directive_name: "demo".into(),
-            directive_path: PathBuf::from("demo.yaml"),
+            directive_path: PathBuf::from("demo.json"),
             pid: 999_999,
             expr: None,
             paths: vec![],

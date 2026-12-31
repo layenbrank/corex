@@ -40,27 +40,36 @@ async fn http_save_body_directive() {
     let out_s = out.to_string_lossy().replace('\\', "/");
 
     let yaml = format!(
-        r#"
-name: http-save-body-test
-permissions:
-  network: true
-  filesystem: true
-steps:
-  - id: fetch
-    action: http.send
-    params:
-      url: "{url}"
-      method: GET
-    save_to: response
-  - id: save
-    action: file.write
-    params:
-      path: "{out_s}"
-      content: "{{{{response.body}}}}"
-      mode: overwrite
+        r#"{{
+  "name": "http-save-body-test",
+  "permissions": {{
+    "network": true,
+    "filesystem": true
+  }},
+  "steps": [
+    {{
+      "id": "fetch",
+      "action": "http.send",
+      "params": {{
+        "url": "{url}",
+        "method": "GET"
+      }},
+      "save_to": "response"
+    }},
+    {{
+      "id": "save",
+      "action": "file.write",
+      "params": {{
+        "path": "{out_s}",
+        "content": "{{{{response.body}}}}",
+        "mode": "overwrite"
+      }}
+    }}
+  ]
+}}
 "#
     );
-    let directive = Directive::from_yaml_str(&yaml).unwrap();
+    let directive = Directive::from_json_str(&yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let ctx = ExecutionContext::new(RuntimeConfig::default());
     pipeline.execute(&directive, ctx).await.unwrap();
@@ -75,24 +84,33 @@ steps:
 async fn http_extract_parse_directive() {
     let url = serve_one_json(r#"{"data":{"msg":"hi"}}"#).await;
     let yaml = format!(
-        r#"
-name: http-extract-test
-permissions:
-  network: true
-steps:
-  - id: fetch
-    action: http.send
-    params:
-      url: "{url}"
-    save_to: response
-  - id: parsed
-    action: codec.json.parse
-    params:
-      text: "{{{{response.body}}}}"
-    save_to: data
+        r#"{{
+  "name": "http-extract-test",
+  "permissions": {{
+    "network": true
+  }},
+  "steps": [
+    {{
+      "id": "fetch",
+      "action": "http.send",
+      "params": {{
+        "url": "{url}"
+      }},
+      "save_to": "response"
+    }},
+    {{
+      "id": "parsed",
+      "action": "codec.json.parse",
+      "params": {{
+        "text": "{{{{response.body}}}}"
+      }},
+      "save_to": "data"
+    }}
+  ]
+}}
 "#
     );
-    let directive = Directive::from_yaml_str(&yaml).unwrap();
+    let directive = Directive::from_json_str(&yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     let result = pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -109,15 +127,20 @@ async fn audit_records_action_id() {
     use corex_engine::ExecutionAudit;
     let dir = tempfile::tempdir().unwrap();
     let audit = ExecutionAudit::under_data_dir(dir.path()).unwrap();
-    let yaml = r#"
-name: audit-demo
-steps:
-  - id: t
-    action: template.render
-    params:
-      template: "ok"
+    let yaml = r#"{
+  "name": "audit-demo",
+  "steps": [
+    {
+      "id": "t",
+      "action": "template.render",
+      "params": {
+        "template": "ok"
+      }
+    }
+  ]
+}
 "#;
-    let directive = Directive::from_yaml_str(yaml).unwrap();
+    let directive = Directive::from_json_str(yaml).unwrap();
     let pipeline = Pipeline::new(registry()).with_audit(audit.clone());
     pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -167,26 +190,35 @@ async fn binary_download_roundtrips_through_file_write() {
         .replace('\\', "/");
 
     let yaml = format!(
-        r#"
-name: http-binary-download
-permissions:
-  network: true
-  filesystem: true
-steps:
-  - id: get
-    action: http.send
-    params:
-      url: "{url}"
-      response: binary
-    save_to: got
-  - id: store
-    action: file.write
-    params:
-      path: "{out}"
-      content: "{{{{got.body}}}}"
+        r#"{{
+  "name": "http-binary-download",
+  "permissions": {{
+    "network": true,
+    "filesystem": true
+  }},
+  "steps": [
+    {{
+      "id": "get",
+      "action": "http.send",
+      "params": {{
+        "url": "{url}",
+        "response": "binary"
+      }},
+      "save_to": "got"
+    }},
+    {{
+      "id": "store",
+      "action": "file.write",
+      "params": {{
+        "path": "{out}",
+        "content": "{{{{got.body}}}}"
+      }}
+    }}
+  ]
+}}
 "#
     );
-    let directive = Directive::from_yaml_str(&yaml).unwrap();
+    let directive = Directive::from_json_str(&yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))
@@ -209,38 +241,53 @@ async fn html_select_extracts_from_a_fetched_page() {
         .replace('\\', "/");
 
     let yaml = format!(
-        r#"
-name: http-html-extract
-permissions:
-  network: true
-  filesystem: true
-steps:
-  - id: get
-    action: http.send
-    params:
-      url: "{url}"
-    save_to: page
-  - id: title
-    action: html.select
-    params:
-      html: "{{{{page.body}}}}"
-      selector: "title"
-      all: false
-    save_to: title
-  - id: links
-    action: html.links
-    params:
-      html: "{{{{page.body}}}}"
-      base: "{{{{page.url}}}}"
-    save_to: links
-  - id: save
-    action: file.write
-    params:
-      path: "{out}"
-      content: "{{{{title.value}}}}|{{{{links.count}}}}|{{{{links.value}}}}"
+        r#"{{
+  "name": "http-html-extract",
+  "permissions": {{
+    "network": true,
+    "filesystem": true
+  }},
+  "steps": [
+    {{
+      "id": "get",
+      "action": "http.send",
+      "params": {{
+        "url": "{url}"
+      }},
+      "save_to": "page"
+    }},
+    {{
+      "id": "title",
+      "action": "html.select",
+      "params": {{
+        "html": "{{{{page.body}}}}",
+        "selector": "title",
+        "all": false
+      }},
+      "save_to": "title"
+    }},
+    {{
+      "id": "links",
+      "action": "html.links",
+      "params": {{
+        "html": "{{{{page.body}}}}",
+        "base": "{{{{page.url}}}}"
+      }},
+      "save_to": "links"
+    }},
+    {{
+      "id": "save",
+      "action": "file.write",
+      "params": {{
+        "path": "{out}",
+        "content": "{{{{title.value}}}}|{{{{links.count}}}}|{{{{links.value}}}}"
+      }}
+    }}
+  ]
+}}
 "#
     );
-    let directive = Directive::from_yaml_str(&yaml).unwrap();
+    let directive = Directive::from_json_str(&yaml).unwrap();
     let pipeline = Pipeline::new(registry());
     pipeline
         .execute(&directive, ExecutionContext::new(RuntimeConfig::default()))

@@ -1,7 +1,7 @@
 //! watch 流水线的两级计时门：**防抖**（debounce）与**节流**（throttle）。
 //!
 //! ```text
-//! FS 事件 ──合并同一文件的连续事件──► 防抖门(debounce_ms)──► 节流门(throttle_ms)──► run_directive_file
+//! FS 事件 ──合并同一文件的连续事件──► 防抖门(debounce_ms)──► 节流门(throttle_ms)──► run_directive_json
 //! ```
 //!
 //! 两级是**同一台状态机**（[`Gate`]），差别只有 `max_wait` —— 这正是 lodash 的定义：
